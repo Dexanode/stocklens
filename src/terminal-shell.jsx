@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import NumberFlow from "@number-flow/react";
+import { marketStatusCopy, changeUnavailableCopy } from "./market-status-copy.js";
 import { AmbientBackground, NavChart, PaperGrain, Spark } from "./visual.jsx";
 
 const easeOut = [0.22, 1, 0.36, 1];
@@ -424,7 +425,7 @@ function Watchlist({ ui, Icon }) {
 function AssetButton({ symbol, item, ui, Icon, layout = false }) {
   const active = symbol === ui.selected;
   const status = ui.navFreshness(item, ui.marketClock);
-  const pending = !ui.hasNav(item) || item.change === "N/A";
+  const pending = !ui.hasNav(item) || item.change == null || item.change === "N/A";
   return (
     <button type="button" className={`asset-row ${active ? "active" : ""}`} onClick={() => ui.pick(symbol)}>
       {active && layout && <motion.span layoutId="wl-active" className="wl-active" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
@@ -436,14 +437,15 @@ function AssetButton({ symbol, item, ui, Icon, layout = false }) {
       <Spark history={item.navHistory} change={item.change} />
       <span className="asset-price">
         <b className="num">{ui.hasNav(item) ? item.price : "—"}</b>
-        <small className={`num ${pending ? "flat" : toneOf(item.change)}`}>{pending ? "Pending" : item.change}</small>
+        <small className={`num ${pending ? "flat" : toneOf(item.change)}`}>{pending ? "24h unavailable" : `${item.change} · 24h`}</small>
       </span>
     </button>
   );
 }
 
 function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, volatility, Icon }) {
-  const time = asset?.navUpdatedAt ? new Date(asset.navUpdatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+  const marketStatus = marketStatusCopy(status, asset?.navUpdatedAt);
+  const changeUnavailable = asset?.change == null || asset.change === "N/A" || nav == null;
   const supply = Number(asset?.totalSupply);
   const xLabels = axisDates(asset?.navHistory, ui.range);
   const empty = (
@@ -470,16 +472,21 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, v
         {nav == null ? <div className="price num">—</div> : (
           <NumberFlow className="price num" value={nav} format={{ style: "currency", currency: "USD", minimumFractionDigits: 2 }} transformTiming={flowTiming} spinTiming={flowTiming} opacityTiming={{ duration: 350, easing: "ease-out" }} />
         )}
-        <div className={`chg num ${tone}`}>{asset?.change === "N/A" || nav == null ? "Pending" : <>{tone === "up" ? "↗" : tone === "down" ? "↘" : ""} {asset.change} <span>{ui.range}</span></>}</div>
+        <div className={`chg num ${tone}`}>{changeUnavailable ? "24h change unavailable" : <>{tone === "up" ? "↗" : tone === "down" ? "↘" : ""} {asset.change} <span>24h</span></>}</div>
       </div>
       <div className="navline">
-        <span className="live"><span className={`pulse ${status === "current" ? "" : "stale"}`} />{freshCopy(status)}{time ? <> · <span className={`num navtick ${navFlash ? "flash" : ""}`}>{time}</span></> : null}</span>
+        <span className="live"><span className={`pulse ${status === "current" ? "" : "stale"}`} />{freshCopy(status)}</span>
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span key={`${ui.selected}-meta`} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }} transition={{ duration: 0.22 }}>
             {Number.isFinite(supply) ? <>Supply <span className="num">{supply.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span></> : "Supply unavailable"}
             {asset?.contractAddress ? <> · <a className="mono" href={`https://basescan.org/token/${asset.contractAddress}`} target="_blank" rel="noreferrer">{shortAddr(asset.contractAddress)}</a></> : null}
           </motion.span>
         </AnimatePresence>
+      </div>
+      <div className="market-context" aria-label="Market data status">
+        <div className={`market-context-time${navFlash ? " flash" : ""}`}>{marketStatus.time}</div>
+        <p>{marketStatus.explanation}</p>
+        {changeUnavailable && <p>{changeUnavailableCopy(nav != null)}</p>}
       </div>
       <div className="chartbar">
         <span className="legendline"><i style={{ background: tone === "down" ? "var(--down)" : tone === "up" ? "var(--up)" : "var(--lav)" }} />B20 NAV reference</span>
