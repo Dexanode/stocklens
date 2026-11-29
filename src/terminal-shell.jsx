@@ -437,7 +437,7 @@ function AssetButton({ symbol, item, ui, Icon, layout = false }) {
       <Spark history={item.navHistory} change={item.change} />
       <span className="asset-price">
         <b className="num">{ui.hasNav(item) ? item.price : "—"}</b>
-        <small className={`num ${pending ? "flat" : toneOf(item.change)}`}>{pending ? "24h unavailable" : `${item.change} · 24h`}</small>
+        <small className={`num ${pending ? "flat" : toneOf(item.change)}`}>{pending ? "24h —" : `${item.change} · 24h`}</small>
       </span>
     </button>
   );
