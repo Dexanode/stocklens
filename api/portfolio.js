@@ -182,7 +182,19 @@ export default async function handler(request, response) {
       targetPercent: Math.max(0, Math.min(100, Math.round(Number(item.targetPercent) || 0))),
       reason: String(item.reason || 'AI-weighted from supplied NAV history and data quality.').slice(0, 180),
     }))
-    response.status(200).json({ ...result, allocations: normalizedAllocations, confidence, source: `${provider.name} Portfolio Agent`, paperOnly: true, fallback: false })
+    // Treat the model's weights as a proposal; do not present unverified
+    // comparisons in generated prose as facts about volatility or risk.
+    const groundedAllocations = provider.name === 'Groq' ? normalizedAllocations.map((item) => {
+      const asset = compactUniverse.find((row) => row.symbol === item.symbol)
+      return { ...item, reason: `Model-proposed weight. Data availability: ${asset?.score ?? 0}/100; asset risk is not assessed.` }
+    }) : normalizedAllocations
+    const safeCopy = provider.name === 'Groq' ? {
+      summary: 'AI-proposed paper allocation based on the supplied market and portfolio data. Review each target before applying.',
+      regime: 'Not assessed',
+      actions: ['Review the target allocation and data freshness.', 'Apply only to the paper book if the proposed plan suits your research.'],
+      rebalanceNote: 'The proposed weights are model-generated; data availability is not an asset-risk rating.',
+    } : {}
+    response.status(200).json({ ...result, ...safeCopy, allocations: groundedAllocations, confidence, source: `${provider.name} Portfolio Agent`, paperOnly: true, fallback: false })
   } catch (error) {
     // If validation never produced a universe (empty/malformed payload), do
     // not answer with an empty 200 "plan" — that bypassed the 400 above
