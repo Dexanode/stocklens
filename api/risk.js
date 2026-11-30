@@ -1,3 +1,4 @@
+import { modelProvider } from '../src/model-provider.js'
 import { isBlockedCountry } from './lib/geo.js'
 import { checkRateLimit } from './lib/rate-limit.js'
 import { navFreshness } from '../src/market-freshness.js'
@@ -24,11 +25,11 @@ function parseModelJson(content) {
   const text = String(content || '').replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim()
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('Vikey returned no JSON object')
+  if (start < 0 || end <= start) throw new Error('AI provider returned no JSON object')
   return JSON.parse(text.slice(start, end + 1))
 }
 
-function fallbackRisk(asset, reason = 'Vikey unavailable') {
+function fallbackRisk(asset, reason = 'AI provider unavailable') {
   const hours = asset.navUpdatedAt ? Math.max(0, (Date.now() - Date.parse(asset.navUpdatedAt)) / 36e5) : Infinity
   const history = asset.dataQuality?.history === true
   const change = asset.dataQuality?.change === true
@@ -113,12 +114,13 @@ export default async function handler(request, response) {
     }
     const navStatus = navFreshness(compactAsset)
     if (navStatus !== 'current') return response.status(200).json(fallbackRisk(compactAsset, `NAV ${navStatus}: using a deterministic brief until the source timestamp is current`))
-    if (!process.env.VIKEY_API_KEY) return response.status(200).json(fallbackRisk(compactAsset, 'VIKEY_API_KEY is not configured'))
-    const upstream = await fetch('https://api-plan.vikey.ai/v1/chat/completions', {
+    const provider = modelProvider()
+    if (!provider) return response.status(200).json(fallbackRisk(compactAsset, 'AI provider is not configured'))
+    const upstream = await fetch(provider.url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.VIKEY_API_KEY}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'vikey/plan',
+        model: provider.model,
         max_tokens: 2400,
         temperature: 0.2,
         response_format: { type: 'json_object' },
@@ -132,14 +134,13 @@ export default async function handler(request, response) {
       signal: AbortSignal.timeout(15000),
     })
     if (!upstream.ok) {
-      const detail = await upstream.text()
-      return response.status(200).json(fallbackRisk(compactAsset, `Vikey request failed (${upstream.status})`))
+      return response.status(200).json(fallbackRisk(compactAsset, `${provider.name} request failed (${upstream.status})`))
     }
     const payload = await upstream.json()
     const content = payload.choices?.[0]?.message?.content
     const result = parseModelJson(content)
     if (!result?.summary || !result?.bull || !result?.bear || !Array.isArray(result?.catalysts) || !Array.isArray(result?.risks)) {
-      return response.status(200).json(fallbackRisk(compactAsset, 'Vikey returned incomplete research JSON'))
+      return response.status(200).json(fallbackRisk(compactAsset, `${provider.name} returned incomplete research JSON`))
     }
     const normalizedScore = dataQualityScore(compactAsset)
     const confidenceMap = { low: 35, medium: 60, high: 80 }
@@ -162,12 +163,12 @@ export default async function handler(request, response) {
       confidence: normalizedConfidence,
       navStatus,
       method: 'Data availability: NAV, recent timestamp, NAV history and comparison change (25 points each)',
-      source: 'Vikey Research AI',
+      source: `${provider.name} Research AI`,
       fallback: false,
     }
     response.status(200).json(compactResult)
   } catch (error) {
     const asset = input?.asset || {}
-    response.status(200).json(fallbackRisk(asset, error instanceof Error ? error.message : 'Unable to parse Vikey response'))
+    response.status(200).json(fallbackRisk(asset, 'Unable to complete AI research request'))
   }
 }

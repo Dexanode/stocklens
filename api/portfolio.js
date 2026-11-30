@@ -1,3 +1,4 @@
+import { modelProvider } from '../src/model-provider.js'
 import { isBlockedCountry } from './lib/geo.js'
 import { checkRateLimit } from './lib/rate-limit.js'
 import { dataQualityScore } from '../src/data-quality.js'
@@ -22,7 +23,7 @@ function fallbackPlan(universe, holdings, reason, detail = {}) {
     regime: 'Balanced',
     allocations: universe.map((asset) => ({ symbol: asset.symbol, targetPercent: bySymbol.get(asset.symbol) || 0, reason: bySymbol.has(asset.symbol) ? `Weighted from data availability ${asset.score}/100, not investment risk.` : 'No usable NAV reference; kept at 0%.' })),
     actions: ['Review current-vs-target allocation before applying.', 'Keep all positions paper-only; no order was sent.'],
-    rebalanceNote: 'Deterministic fallback; rerun the agent when Vikey is available.',
+    rebalanceNote: 'Deterministic fallback; rerun the agent when the AI provider is available.',
     confidence: Math.min(35, ...usable.map((asset) => asset.score)),
     source: 'StockLens deterministic fallback',
     paperOnly: true,
@@ -47,7 +48,7 @@ function parseModelJson(content) {
   const text = String(content || '').replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim()
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
-  if (start < 0 || end <= start) throw new Error('Vikey returned no JSON object')
+  if (start < 0 || end <= start) throw new Error('AI provider returned no JSON object')
   return JSON.parse(text.slice(start, end + 1))
 }
 
@@ -63,7 +64,8 @@ export default async function handler(request, response) {
     response.setHeader('Retry-After', String(rate.retryAfterSeconds))
     return response.status(429).json({ error: 'Rate limit exceeded. Try again shortly.', retryAfterSeconds: rate.retryAfterSeconds })
   }
-  if (!process.env.VIKEY_API_KEY) return response.status(503).json({ error: 'Vikey is not configured yet. Add VIKEY_API_KEY in Vercel.' })
+  const provider = modelProvider()
+  if (!provider) return response.status(503).json({ error: 'AI provider is not configured.' })
 
   let safeUniverse = []
   let safeHoldings = []
@@ -106,11 +108,11 @@ export default async function handler(request, response) {
     safeHoldings = compactHoldings
 
     stage = 'upstream'
-    const upstream = await fetch('https://api-plan.vikey.ai/v1/chat/completions', {
+    const upstream = await fetch(provider.url, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.VIKEY_API_KEY}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'vikey/plan',
+        model: provider.model,
         // Was 2400 + 300/asset (up to 9,600 tokens per call). The expected
         // output is one allocation line per asset plus a summary, but a
         // 13-asset run took ~13s and only succeeded once the response
@@ -180,7 +182,7 @@ export default async function handler(request, response) {
       targetPercent: Math.max(0, Math.min(100, Math.round(Number(item.targetPercent) || 0))),
       reason: String(item.reason || 'AI-weighted from supplied NAV history and data quality.').slice(0, 180),
     }))
-    response.status(200).json({ ...result, allocations: normalizedAllocations, confidence, source: 'Vikey Portfolio Agent', paperOnly: true, fallback: false })
+    response.status(200).json({ ...result, allocations: normalizedAllocations, confidence, source: `${provider.name} Portfolio Agent`, paperOnly: true, fallback: false })
   } catch (error) {
     // If validation never produced a universe (empty/malformed payload), do
     // not answer with an empty 200 "plan" — that bypassed the 400 above

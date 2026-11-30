@@ -34,6 +34,7 @@ Required production variables (see `.env.example` for the full list):
 
 ```text
 VIKEY_API_KEY=...
+# Alternative: GROQ_API_KEY=... (Groq takes precedence when configured; use a Free-tier account to avoid usage charges)
 BLOB_READ_WRITE_TOKEN=...
 VITE_WALLETCONNECT_PROJECT_ID=...
 ```
@@ -49,8 +50,8 @@ BASE_SEPOLIA_RPC_URL=https://your-sepolia-rpc.example
 ## API routes
 
 - `/api/market` — B20 universe and live NAV metadata. US → 451 (server-side geo).
-- `/api/risk` — asset research brief through Vikey with deterministic fallback. US → 451; rate-limited to 30 req/min per IP (best-effort, in-memory per serverless instance).
-- `/api/portfolio` — AI allocation and rebalance proposal using NAV history and volatility. US → 451; rate-limited to 10 req/min per IP (best-effort, in-memory per serverless instance). Only NAV history *statistics* are sent to Vikey, never raw history points; `max_tokens` is capped at `2400 + 200` per asset (5,000 tokens for a 13-asset run, max 7,200), with a 25s upstream timeout — a 13-asset run took ~13s, so a shorter cap forced the fallback.
+- `/api/risk` — asset research brief through the configured AI provider with deterministic fallback. US → 451; rate-limited to 30 req/min per IP (best-effort, in-memory per serverless instance).
+- `/api/portfolio` — AI allocation and rebalance proposal using NAV history and volatility. US → 451; rate-limited to 10 req/min per IP (best-effort, in-memory per serverless instance). Only NAV history *statistics* are sent to the AI provider, never raw history points; `max_tokens` is capped at `2400 + 200` per asset (5,000 tokens for a 13-asset run, max 7,200), with a 25s upstream timeout — a 13-asset run took ~13s, so a shorter cap forced the fallback.
 - `/api/nav-history` — persistent NAV snapshots through private Vercel Blob. GET is read-only and never writes. POST is a server-side refresh trigger only: the server fetches the live NAV itself from Coinbase and records only what it observed. Client-supplied prices are ignored entirely (a price inside any tolerance band could still poison the shared history, chart, and agent input), so there is no band to game.
 - `/api/thesis` — server-side thesis persistence and shareable thesis pages. GET reads the thesis id from the request URL (`?id=` or `?thesisId=` — the share-link parameter), with `request.query` as a fallback, and never serves a publicly cacheable response (`no-store`); a GET with no id returns the list of public theses. POST requires at least a symbol, title, or note (empty theses are rejected with 400). PUT only updates an existing thesis (404 otherwise, never auto-creates) and requires proof of ownership: the server issues an `editToken` once, in the POST response that creates the thesis; the creator's browser keeps it in localStorage (`stocklens-thesis-edit-tokens-v1`, keyed by thesis id) and sends it as the `x-edit-token` header on PUT. No token → 401, wrong token → 401. The token is never in a GET response, never in a PUT response, and never in a share link (`?thesisId=` carries the id only). Theses created before edit tokens exist have no owner proof and are read-only on the server (PUT → 410); the owner can duplicate one as a new thesis in the UI to get an editable copy. There is deliberately no DELETE endpoint: thesis ids appear in public share links, and there is no ownership model to check a delete against. Deletion is owner-only via the Vercel Blob dashboard (Storage → Blob → `stocklens/theses.json`, remove the entry).
 

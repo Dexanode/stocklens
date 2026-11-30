@@ -581,7 +581,7 @@ function App() {
   };
   const displayedScore = dataQualityScore(asset, marketClock);
   const displayedRisk = "Not assessed";
-  const modelLabel = riskLoading ? "MODEL / THINKING…" : matchingInsight ? (insight.fallback ? "MODEL / FALLBACK" : "MODEL / V I K E Y") : "MODEL / BASELINE";
+  const modelLabel = riskLoading ? "MODEL / THINKING…" : matchingInsight ? (insight.fallback ? "MODEL / FALLBACK" : `MODEL / ${insight.source || "AI"}`) : "MODEL / BASELINE";
   const scoreBasis = "NAV availability · recent timestamp · history observations · comparison change / 25 points each";
   const allocation = useMemo(() => {
     const price = Number(String(asset.price).replace(/[$,]/g, ""));
