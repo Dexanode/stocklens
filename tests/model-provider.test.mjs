@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { modelProvider } from '../api/lib/model-provider.js'
+import { modelProvider } from '../src/model-provider.js'
 
 test('selects the explicitly configured Groq provider; retains Vikey compatibility', () => {
   assert.equal(modelProvider({}), null)

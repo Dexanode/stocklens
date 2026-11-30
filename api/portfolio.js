@@ -1,4 +1,4 @@
-import { modelProvider } from './lib/model-provider.js'
+import { modelProvider } from '../src/model-provider.js'
 import { isBlockedCountry } from './lib/geo.js'
 import { checkRateLimit } from './lib/rate-limit.js'
 import { dataQualityScore } from '../src/data-quality.js'
