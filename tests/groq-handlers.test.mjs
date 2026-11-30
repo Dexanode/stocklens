@@ -21,3 +21,10 @@ test('Groq portfolio remains validated and paper only', async()=>{
   const res=await call(portfolio,{universe:[asset],holdings:[]},()=>result({summary:'Example allocation',actions:[],allocations:[{symbol:'TESTc',targetPercent:100,reason:'NAV available'}],confidence:40}))
   assert.equal(res.body.fallback,false); assert.equal(res.body.source,'Groq Portfolio Agent'); assert.equal(res.body.paperOnly,true)
 })
+test('Groq generated prose cannot invent volatility comparisons in plan explanations', async()=>{
+  const res=await call(portfolio,{universe:[asset],holdings:[]},()=>result({summary:'Lowest volatility.',rebalanceNote:'Lowest volatility.',regime:'Opportunistic',actions:['Lowest volatility.'],allocations:[{symbol:'TESTc',targetPercent:100,reason:'Lowest volatility.'}],confidence:40}))
+  assert.equal(res.body.fallback,false)
+  assert.doesNotMatch(JSON.stringify(res.body), /lowest volatility/i)
+  assert.match(res.body.allocations[0].reason,/Data availability:/)
+  assert.equal(res.body.regime,'Not assessed')
+})
