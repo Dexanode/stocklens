@@ -1441,5 +1441,8 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 .market-context { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 13px; line-height: 1.45; }
 .market-context-time { color: var(--ink-2); font-weight: 600; }
 .market-context p { margin: 5px 0 0; }
+.chart-timing { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.chart-timing strong { color: var(--ink-2); font-weight: 600; }
+.chart-timing p { flex-basis: 100%; margin: 0; }
 .price-row .chg { height: auto; min-height: 30px; max-width: 190px; line-height: 1.25; padding: 6px 11px; }
 @media (max-width: 620px) { .market-context { margin-top: 12px; padding: 10px 12px; } .price-row { flex-wrap: wrap; } }
