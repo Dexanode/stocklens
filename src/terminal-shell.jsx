@@ -508,6 +508,11 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, v
           </motion.div>
         </AnimatePresence>
       </div>
+      <div className="chart-timing" aria-label="Chart timing information">
+        <span><strong>Last snapshot in {ui.range}:</strong> {ui.chartHistoryMeta.latest}</span>
+        <span><strong>Current NAV:</strong> {marketStatus.time}</span>
+        <p>Chart dates show when StockLens collected NAV references, not when the source updated them. A new snapshot can contain an unchanged or delayed NAV. Historical source update times are not available here.</p>
+      </div>
       <div className="statstrip">
         <div className="stat"><div className="k">{ui.range} range</div><div className="v num">{rangeRows(asset?.navHistory, ui.range).length < 2 || low == null ? "—" : `${ui.formatUSD(low)}–${ui.formatUSD(high)}`}</div></div>
         <div className="stat"><div className="k">Volatility</div><div className="v num">{Number.isFinite(volatility) ? `${volatility.toFixed(1)}%` : "—"}</div></div>
