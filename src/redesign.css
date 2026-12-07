@@ -1303,6 +1303,8 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 .sl-app .theses-screen .workspace-item-top time { color: var(--muted) !important; }
 .sl-app .theses-screen .workspace-outcome { border-color: var(--line) !important; }
 .sl-app .theses-screen .workspace-outcome span { color: var(--muted); font: 13px var(--f-ui); }
+.sl-app .theses-screen .workspace-outcome .workspace-outcome-source { grid-column: 1 / -1; text-align: left; line-height: 1.5; }
+.shared-thesis-card > small { display: block; margin-top: 18px; color: var(--muted); line-height: 1.5; }
 .sl-app .theses-screen .workspace-status { border: 1px solid var(--line) !important; border-radius: 999px !important; background: var(--sunk); color: var(--ink-2) !important; padding: 5px 9px; }
 .sl-app .theses-screen .workspace-followup { padding: 14px; }
 .sl-app .theses-screen .workspace-followup span,

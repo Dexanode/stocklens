@@ -28,3 +28,21 @@ test('Groq generated prose cannot invent volatility comparisons in plan explanat
   assert.match(res.body.allocations[0].reason,/Data availability:/)
   assert.equal(res.body.regime,'Not assessed')
 })
+test('portfolio never supplies unreliable snapshot volatility to the model', async()=>{
+  const oldKey = process.env.GROQ_API_KEY, oldFetch = globalThis.fetch
+  process.env.GROQ_API_KEY = 'test-only'
+  let modelInput
+  globalThis.fetch = async (_url, options) => {
+    modelInput = JSON.parse(JSON.parse(options.body).messages[1].content)
+    return result({summary:'Example allocation',actions:[],allocations:[{symbol:'TESTc',targetPercent:100,reason:'NAV available'}],confidence:40})
+  }
+  const res={setHeader(){},status(code){this.code=code;return this},json(value){this.body=value;return this}}
+  try {
+    const navHistory = [100, 100, 95, 95].map((price, i) => ({price, timestamp: 1000 + i * 1000}))
+    await portfolio({method:'POST',headers:{},body:{universe:[{...asset, navHistory, volatility: 0.01}],holdings:[]}},res)
+    assert.equal(res.body.fallback, false)
+    assert.equal(modelInput.universe[0].volatilityPct, null)
+    assert.equal(modelInput.universe[0].volatilityStatus, 'insufficient_source_history')
+    assert.equal('historyChangePct' in modelInput.universe[0], false)
+  } finally { globalThis.fetch=oldFetch; if(oldKey===undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY=oldKey }
+})
