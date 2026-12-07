@@ -48,10 +48,11 @@ function normalizeAllocations(allocations, symbols, unavailable) {
   const rounded = []
   for (const item of allocations) {
     // Keep the downstream shape: { symbol, targetPercent, reason }.
-    const targetPercent = Math.round(Number(item?.targetPercent))
+    const rawPercent = item?.targetPercent
     if (!symbols.has(item?.symbol) || seen.has(item.symbol)) return null
-    if (!Number.isFinite(targetPercent) || targetPercent < 0 || targetPercent > 100) return null
-    if (targetPercent > 0 && unavailable.has(item.symbol)) return null
+    if (typeof rawPercent !== 'number' || !Number.isFinite(rawPercent) || rawPercent < 0 || rawPercent > 100) return null
+    if (rawPercent > 0 && unavailable.has(item.symbol)) return null
+    const targetPercent = Math.round(rawPercent)
     seen.add(item.symbol)
     rounded.push({ symbol: item.symbol, targetPercent, reason: item?.reason })
   }

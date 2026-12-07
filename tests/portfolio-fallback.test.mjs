@@ -59,8 +59,18 @@ test('preserves all 13 holdings and validates the exact allocation sent to the U
       assert.deepEqual(prompt.currentPaperHoldings, holdings)
       return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ summary: 'test', actions: [], allocations }) } }] }) }
     }, { universe, holdings })
-    assert.equal(result.body.fallback, scenario !== 'valid', scenario)
+    assert.equal(result.body.fallback, !['valid', 'fractional'].includes(scenario), scenario)
     assert.equal(result.body.allocations.reduce((sum, row) => sum + row.targetPercent, 0), 100)
+  }
+})
+
+test('rejects invalid raw weights before rounding, including unavailable assets', async () => {
+  const assets = [{ symbol: 'AAPLc', price: '$100' }, { symbol: 'MISS', price: '—', dataQuality: { nav: false } }]
+  for (const [weight, missingWeight] of [[100.4, 0], [-0.4, 0], [null, 0], ['', 0], [99.6, 0.4]]) {
+    const allocations = [{ symbol: 'AAPLc', targetPercent: weight }, { symbol: 'MISS', targetPercent: missingWeight }]
+    const result = await run(async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ summary: 'test', actions: [], allocations }) } }] }) }), { universe: assets, holdings: [] })
+    assert.equal(result.body.fallback, true, JSON.stringify(allocations))
+    assert.equal(result.body.fallbackReason, 'invalid_allocation')
   }
 })
 
