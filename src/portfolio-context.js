@@ -1,4 +1,4 @@
-import { navFreshness } from '../../src/market-freshness.js'
+import { navFreshness } from './market-freshness.js'
 
 // Coverage is collection-time metadata for display; it is not passed to the model.
 export function portfolioInputContext(universe, histories, now) {

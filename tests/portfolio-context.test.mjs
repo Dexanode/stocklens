@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { portfolioInputContext } from '../api/lib/portfolio-context.js'
+import { portfolioInputContext } from '../src/portfolio-context.js'
 
 const now = Date.parse('2026-12-07T12:00:00Z')
 const asset = { symbol: 'AAPLc', price: '$100', navUpdatedAt: '2026-12-07T11:30:00Z', dataQuality: { nav: true }, score: 75, historyCount: 3 }

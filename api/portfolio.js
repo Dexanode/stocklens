@@ -2,7 +2,7 @@ import { modelProvider } from '../src/model-provider.js'
 import { isBlockedCountry } from './lib/geo.js'
 import { checkRateLimit } from './lib/rate-limit.js'
 import { dataQualityScore } from '../src/data-quality.js'
-import { portfolioInputContext } from './lib/portfolio-context.js'
+import { portfolioInputContext } from '../src/portfolio-context.js'
 
 // Best-effort per-IP limit (in-memory, per serverless instance — see
 // api/lib/rate-limit.js). 10 req/min/IP: the Portfolio Agent is a heavy
