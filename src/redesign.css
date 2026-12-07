@@ -1346,9 +1346,14 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 }
 
 /* Theses, activity and onchain history use the same theme as the terminal. */
-/* Theses grids size each card to its own content: the default stretch made
-   the short composer and Alerts cards fill the row height, leaving a dead
-   black void inside them below the form / the one-line empty state. */
+/* Theses layout is ONE .lower row of two .col columns (composer + Timeline
+   left, Active research + Alerts right): the old two-row layout left the
+   whole left column empty below the short composer/Alerts cards — a
+   full-height dead void — because each row's height was set by the tall
+   card in the right column. Balancing the tall content (Timeline left,
+   Active research right) removes the void instead of just shrinking the
+   cards inside it (the round-2 align-items:start only fixed the void
+   INSIDE the stretched cards). */
 .sl-app .theses-screen .lower { align-items: start; }
 /* Onchain record is a real table now (one header row, not per-row labels):
    keep the Asset column left-aligned like the book table's first column. */

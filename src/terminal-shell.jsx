@@ -876,6 +876,7 @@ function ThesisScreen({ ui, item }) {
         {[ ["thesis-workspace", "New thesis"], ["active-research", "Active research"], ["thesis-activity", "Activity"], ["history", "Onchain record"] ].map(([id, label]) => <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{label}</button>)}
       </nav>
       <div className="lower">
+        <div className="col">
         <motion.section id="thesis-workspace" className="card thesis-composer" initial="hidden" animate="show" variants={item}>
           <div className="card-h"><h2>New thesis</h2><b>{ui.selected} · {asset.price}</b></div>
           <label>Title
@@ -897,6 +898,14 @@ function ThesisScreen({ ui, item }) {
           <button className="workspace-save" type="button" onClick={ui.saveThesis}>Save thesis</button>
           <small className="workspace-note">Saved in this browser and, when the server accepts it, on the thesis store. No order or custody.</small>
         </motion.section>
+        <motion.section id="thesis-activity" className="card timeline-panel" initial="hidden" animate="show" variants={item}>
+          <div className="card-h"><h2>Timeline</h2><span className="tag">{ui.timelineItems.length} events</span></div>
+          {ui.timelineItems.length === 0 ? <p className="lede" style={{ padding: "0 20px 16px" }}>Save a thesis to start a timeline.</p> : ui.timelineItems.map((event) => (
+            <div key={event.id} className="timeline-row"><i /><div><span>{event.symbol} · {event.type}</span><b>{event.detail}</b><small>{new Date(event.createdAt).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</small></div></div>
+          ))}
+        </motion.section>
+        </div>
+        <div className="col">
         <motion.section id="active-research" className="card thesis-list-panel" initial="hidden" animate="show" variants={item}>
           <div className="card-h"><h2>Active research</h2></div>
           {ui.thesisWorkspace.length === 0 ? <p className="lede" style={{ padding: "0 20px 16px" }}>No thesis saved yet.</p> : ui.thesisWorkspace.map((row) => {
@@ -929,20 +938,13 @@ function ThesisScreen({ ui, item }) {
             );
           })}
         </motion.section>
-      </div>
-      <div className="lower" id="thesis-activity">
         <motion.section className="card alert-center" initial="hidden" animate="show" variants={item}>
           <div className="card-h"><h2>Alerts</h2><span className="tag">{ui.thesisAlerts.length ? "Needs attention" : "Clear"}</span></div>
           {ui.thesisAlerts.length === 0 ? <p className="lede" style={{ padding: "0 20px 16px" }}>Follow-ups appear here when a thesis needs attention.</p> : ui.thesisAlerts.map((alert) => (
             <div key={alert.id} className={`alert-row ${String(alert.severity || "").toLowerCase()}`}><div><span>{alert.severity} · {alert.symbol}</span><b>{alert.title}</b><small>{alert.detail}</small></div><button type="button" onClick={() => ui.dismissAlert(alert.id)}>Acknowledge</button></div>
           ))}
         </motion.section>
-        <motion.section className="card timeline-panel" initial="hidden" animate="show" variants={item}>
-          <div className="card-h"><h2>Timeline</h2><span className="tag">{ui.timelineItems.length} events</span></div>
-          {ui.timelineItems.length === 0 ? <p className="lede" style={{ padding: "0 20px 16px" }}>Save a thesis to start a timeline.</p> : ui.timelineItems.map((event) => (
-            <div key={event.id} className="timeline-row"><i /><div><span>{event.symbol} · {event.type}</span><b>{event.detail}</b><small>{new Date(event.createdAt).toLocaleString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</small></div></div>
-          ))}
-        </motion.section>
+        </div>
       </div>
       <motion.section id="history" className="card history-panel" initial="hidden" animate="show" variants={item}>
         <div className="card-h"><h2>Onchain record</h2><a href={`https://sepolia.basescan.org/address/${ui.registry}#readContract`} target="_blank" rel="noreferrer">Open contract</a></div>

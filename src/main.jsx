@@ -287,12 +287,34 @@ function isTrending(item) {
   return (Number.isFinite(change) && Math.abs(change) >= 1) || Number(item?.score || 0) >= 75;
 }
 
-// Identity of a thesis for duplicate detection: symbol + title + note +
-// conviction. A " (copy)" suffix does not make a new thesis — a duplicated
-// record is the same content as the original.
-function thesisContentKey(item) {
-  const title = String(item?.title || "").replace(/( \(copy\))+$/, "").trim();
-  return [item?.symbol || "", title, String(item?.note || "").trim(), Number(item?.conviction) || 0].join(" | ");
+// Identity of a thesis for duplicate detection. Round 2 keyed this on an
+// exact (symbol, title, note, conviction) match, but the two live INTCc
+// records slip past it: conviction is in the key yet never rendered in the
+// workspace item, and a note can differ in invisible whitespace or
+// punctuation while reading identically on screen. So identity is
+// symbol + title + a NEAR-identical note, compared after normalizing
+// case, whitespace and trailing punctuation — conviction is deliberately
+// not part of it. A re-save at a different conviction is the same thesis.
+function normThesisText(value) {
+  return String(value || "").toLowerCase().replace(/\s+/g, " ").replace(/[.,;:!?]+$/, "").trim();
+}
+function normThesisTitle(value) {
+  return normThesisText(value).replace(/( \(copy\))+$/, "").trim();
+}
+function thesisNotesNearIdentical(a, b) {
+  const x = normThesisText(a), y = normThesisText(b);
+  if (x === y) return true;
+  const shorter = x.length <= y.length ? x : y;
+  const longer = x.length <= y.length ? y : x;
+  // One note is the other plus a short tail (truncated re-save, extra clause).
+  if (longer.startsWith(shorter) && longer.length - shorter.length <= 40) return true;
+  // Same opening, similar length (invisible whitespace/punctuation drift).
+  return x.slice(0, 100) === y.slice(0, 100) && Math.abs(x.length - y.length) <= 40;
+}
+function sameThesis(a, b) {
+  return (a?.symbol || "") === (b?.symbol || "")
+    && normThesisTitle(a?.title) === normThesisTitle(b?.title)
+    && thesisNotesNearIdentical(a?.note, b?.note);
 }
 
 function chartRangeLabels(range) {
@@ -507,17 +529,19 @@ function App() {
   const [thesisWorkspace, setThesisWorkspace] = useState(() => {
     try { return JSON.parse(window.localStorage.getItem("stocklens-thesis-workspace-v1") || "[]"); } catch { return []; }
   });
-  // Two saved theses are the same thesis when symbol, title, note and
-  // conviction match — the "(copy)" suffix a duplicated thesis carries is
-  // stripped, so a duplicated record still counts as the original. The
-  // workspace itself is never rewritten (the stored records live in the
-  // user's browser and in the Blob store, and there is no DELETE endpoint
-  // by design); the UI shows each unique thesis once instead.
+  // Two saved theses are the same thesis when symbol, title and note are
+  // near-identical (sameThesis). The workspace itself is never rewritten
+  // (the stored records live in the user's browser and in the Blob store,
+  // and there is no DELETE endpoint by design); the UI shows each unique
+  // thesis once instead. Newest-first list: keep the earliest-created
+  // record of each near-identical set, so the scan runs oldest-first.
   const visibleThesisWorkspace = useMemo(() => {
-    const keys = thesisWorkspace.map(thesisContentKey);
-    // Newest-first list: keep the last occurrence of each key, i.e. the
-    // earliest-created record of the identical set.
-    return thesisWorkspace.filter((item, index) => keys.lastIndexOf(keys[index]) === index);
+    const kept = [];
+    for (let index = thesisWorkspace.length - 1; index >= 0; index -= 1) {
+      const item = thesisWorkspace[index];
+      if (!kept.some((other) => sameThesis(item, other))) kept.unshift(item);
+    }
+    return kept;
   }, [thesisWorkspace]);
   // Guards a double-click / double-submit from minting two identical
   // theses before state updates. Self-healing timestamp: a stuck guard
@@ -1139,8 +1163,9 @@ function App() {
     // Never mint a second record for content that is already saved: a
     // double-click used to create byte-identical theses a minute apart.
     // The server has the same guard (api/thesis.js); this is the UI half.
-    const draftKey = [selected, draftTitle, draftNote, Number(thesisConviction)].join(" | ");
-    if (thesisWorkspace.some((item) => thesisContentKey(item) === draftKey)) {
+    // sameThesis (not an exact key): a re-save at a different conviction
+    // or with invisible note whitespace is still the same thesis.
+    if (thesisWorkspace.some((item) => sameThesis(item, { symbol: selected, title: draftTitle, note: draftNote }))) {
       setNotice("An identical thesis is already saved — no duplicate created.");
       return;
     }

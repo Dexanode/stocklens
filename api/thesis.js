@@ -47,6 +47,31 @@ function clean(value, max = 500) {
   return String(value ?? '').trim().slice(0, max)
 }
 
+// Duplicate identity, mirroring the UI (src/main.jsx sameThesis): an exact
+// (symbol, title, note, conviction) match missed live duplicates —
+// conviction is not part of identity, and a note can differ in invisible
+// whitespace or punctuation while reading identically. Same symbol +
+// same title + near-identical note is the same thesis.
+function normThesisText(value) {
+  return String(value || '').toLowerCase().replace(/\s+/g, ' ').replace(/[.,;:!?]+$/, '').trim()
+}
+function normThesisTitle(value) {
+  return normThesisText(value).replace(/( \(copy\))+$/, '').trim()
+}
+function thesisNotesNearIdentical(a, b) {
+  const x = normThesisText(a), y = normThesisText(b)
+  if (x === y) return true
+  const shorter = x.length <= y.length ? x : y
+  const longer = x.length <= y.length ? y : x
+  if (longer.startsWith(shorter) && longer.length - shorter.length <= 40) return true
+  return x.slice(0, 100) === y.slice(0, 100) && Math.abs(x.length - y.length) <= 40
+}
+function sameThesis(a, b) {
+  return (a?.symbol || '') === (b?.symbol || '')
+    && normThesisTitle(a?.title) === normThesisTitle(b?.title)
+    && thesisNotesNearIdentical(a?.note, b?.note)
+}
+
 function sanitize(input, id) {
   return {
     id,
@@ -181,14 +206,14 @@ export default async function handler(request, response) {
       const editToken = crypto.randomUUID()
       const next = { ...sanitize(input, id), editToken }
       if (!hasContent(next)) return response.status(400).json({ error: 'Thesis requires at least a symbol, title, or note.' })
-      // Duplicate guard: an identical thesis (same symbol, title, note,
-      // conviction) is already stored — return it instead of minting a
-      // second record. Double-saves and retries used to create
-      // byte-identical duplicates; the UI guards too, this is defence in
-      // depth. No write happens here, so no edit token is issued.
+      // Duplicate guard: a near-identical thesis (same symbol, same
+      // title, near-identical note) is already stored — return it instead
+      // of minting a second record. Double-saves and retries used to
+      // create byte-identical duplicates; the UI guards too, this is
+      // defence in depth. No write happens here, so no edit token is issued.
       let existing = null
       try {
-        existing = (await readTheses(token)).find((item) => item.symbol === next.symbol && item.title === next.title && item.note === next.note && Number(item.conviction) === Number(next.conviction))
+        existing = (await readTheses(token)).find((item) => sameThesis(item, next))
       } catch (error) {
         const handled = storeErrorResponse(response, error)
         if (handled) return handled
