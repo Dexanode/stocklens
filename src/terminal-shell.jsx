@@ -16,8 +16,7 @@ function rise(distance) {
   };
 }
 
-function shortAddr(value) {
-  const text = String(value || "");
+function shortAddr(value) {  const text = String(value || "");
   return text.length < 12 ? text || "—" : `${text.slice(0, 6)}…${text.slice(-4)}`;
 }
 
@@ -25,6 +24,10 @@ function clampNoise(value, epsilon) {
   const number = Number(value);
   if (!Number.isFinite(number) || Math.abs(number) < epsilon) return 0;
   return number;
+}
+
+function pluralAssets(count) {
+  return `${count} asset${Number(count) === 1 ? "" : "s"}`;
 }
 
 function toneOf(change) {
@@ -389,7 +392,7 @@ function ResearchScreen({ ui, item, go, Icon }) {
         <input value={ui.marketSearch} onChange={(event) => ui.setMarketSearch(event.target.value)} placeholder="Ticker or name" aria-label="Search research briefs" />
       </label>
       <motion.section className="card" initial="hidden" animate="show" variants={item}>
-        <div className="card-h"><h2>Brief index</h2><span className="sub num">{rows.length} assets</span></div>
+        <div className="card-h"><h2>Brief index</h2><span className="sub num">{pluralAssets(rows.length)}</span></div>
         {rows.length === 0 ? <p className="lede" style={{ padding: "0 20px 18px" }}>No assets match the current search or filter. Clear the search to see the full universe.</p> : (
           <div className="research-list">
             {rows.map(([symbol, row]) => {
@@ -471,7 +474,7 @@ function Watchlist({ ui, Icon }) {
   }, [ui.selected]);
   return (
     <>
-      <div className="card-h"><h2>Watchlist</h2><span className="sub num">{ui.filteredMarketAssets.length} assets</span></div>
+      <div className="card-h"><h2>Watchlist</h2><span className="sub num">{pluralAssets(ui.filteredMarketAssets.length)}</span></div>
       <label className="market-search" id="asset-search">
         <span aria-hidden="true">⌕</span>
         <input value={ui.marketSearch} onChange={(event) => ui.setMarketSearch(event.target.value)} placeholder="Ticker or name" aria-label="Search markets" />
@@ -613,9 +616,9 @@ function AgentEntry({ ui, go }) {
       <h3>Portfolio Agent</h3>
       <p>{ui.portfolioPlan?.summary || "Reads NAV references, freshness and your paper book, then proposes a target across the B20 watchlist."}</p>
       <div className="mini">
-        <div className="lbl"><span>Current book</span><span className="num">{current.length} assets</span></div>
+        <div className="lbl"><span>Current book</span><span className="num">{pluralAssets(current.length)}</span></div>
         <div className="stack">{current.filter((row) => row.value > 0).map((row, index) => <i key={row.symbol} style={{ width: `${(row.value / (ui.portfolioMetrics.total || 1)) * 100}%`, background: PAL[index % PAL.length] }} />)}</div>
-        <div className="lbl"><span>Proposed target</span><span className="num">{ui.portfolioPlan ? `${target.length} assets` : "—"}</span></div>
+        <div className="lbl"><span>Proposed target</span><span className="num">{ui.portfolioPlan ? pluralAssets(target.length) : "—"}</span></div>
         <div className="stack">{target.filter((row) => row.value > 0).map((row, index) => <i key={row.symbol} style={{ width: `${row.value}%`, background: PAL[index % PAL.length] }} />)}</div>
       </div>
       {ui.largestMove && (
