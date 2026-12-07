@@ -908,7 +908,8 @@ legible where the two overlap. */
 .alloc-note { padding: 2px 22px 16px; color: var(--muted); font-size: 13.5px; }
 
 /* Research screen — brief index across the whole universe. */
-.research-search { margin: 14px 0 0 !important; max-width: 420px; }
+/* Search sits directly above the Brief index card, flush with its edges (full width of the content column), not nested under the lede. Higher specificity than .sl-app .market-search so its 16px side margins do not apply here. */
+.sl-app .market-search.research-search { margin: 0 !important; max-width: none; }
 .research-list { display: flex; flex-direction: column; }
 .research-row {
   display: grid;

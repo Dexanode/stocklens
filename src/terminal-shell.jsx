@@ -382,12 +382,12 @@ function ResearchScreen({ ui, item, go, Icon }) {
         <div>
           <h1 className="page-title">Research <span className="muted">{count ? `· ${count} B20 stocks on Base.` : ""}</span></h1>
           <p className="lede">Every research brief in the universe, in one place. Open any asset to read the full brief on Markets.</p>
-          <label className="market-search research-search" id="research-search">
-            <span aria-hidden="true">⌕</span>
-            <input value={ui.marketSearch} onChange={(event) => ui.setMarketSearch(event.target.value)} placeholder="Ticker or name" aria-label="Search research briefs" />
-          </label>
         </div>
       </motion.div>
+      <label className="market-search research-search" id="research-search">
+        <span aria-hidden="true">⌕</span>
+        <input value={ui.marketSearch} onChange={(event) => ui.setMarketSearch(event.target.value)} placeholder="Ticker or name" aria-label="Search research briefs" />
+      </label>
       <motion.section className="card" initial="hidden" animate="show" variants={item}>
         <div className="card-h"><h2>Brief index</h2><span className="sub num">{rows.length} assets</span></div>
         {rows.length === 0 ? <p className="lede" style={{ padding: "0 20px 18px" }}>No assets match the current search or filter. Clear the search to see the full universe.</p> : (
