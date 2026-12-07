@@ -257,7 +257,6 @@ function Dashboard({ ui, item, go, chartIntro, navFlash, Icon }) {
   const rows = rangeRows(asset?.navHistory, ui.range);
   const low = rows.length ? Math.min(...rows.map((row) => Number(row.price))) : null;
   const high = rows.length ? Math.max(...rows.map((row) => Number(row.price))) : null;
-  const volatility = Number(asset?.volatility);
   const lead = ui.riskLoading || !ui.matchingInsight
     ? (status === "delayed" ? "NAV is delayed; refreshing research context." : status === "unknown" ? "NAV timestamp is unavailable; refreshing research context." : status === "unavailable" ? "NAV is unavailable; refreshing research context." : "Updating research context…")
     : ui.riskBriefs[ui.selected];
@@ -307,7 +306,7 @@ function Dashboard({ ui, item, go, chartIntro, navFlash, Icon }) {
         </div>
         <div className="col a-hero">
           <motion.section className="card hero" initial="hidden" animate="show" variants={item}>
-            <Hero ui={ui} asset={asset} nav={nav} tone={tone} status={status} navFlash={navFlash} chartIntro={chartIntro} low={low} high={high} volatility={volatility} Icon={Icon} />
+            <Hero ui={ui} asset={asset} nav={nav} tone={tone} status={status} navFlash={navFlash} chartIntro={chartIntro} low={low} high={high} Icon={Icon} />
           </motion.section>
         </div>
         <div className="lower a-low d-only">
@@ -443,7 +442,7 @@ function AssetButton({ symbol, item, ui, Icon, layout = false }) {
   );
 }
 
-function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, volatility, Icon }) {
+function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, Icon }) {
   const marketStatus = marketStatusCopy(status, asset?.navUpdatedAt);
   const changeUnavailable = asset?.change == null || asset.change === "N/A" || nav == null;
   const supply = Number(asset?.totalSupply);
@@ -515,7 +514,7 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, v
       </div>
       <div className="statstrip">
         <div className="stat"><div className="k">{ui.range} range</div><div className="v num">{rangeRows(asset?.navHistory, ui.range).length < 2 || low == null ? "—" : `${ui.formatUSD(low)}–${ui.formatUSD(high)}`}</div></div>
-        <div className="stat"><div className="k">Volatility</div><div className="v num">{Number.isFinite(volatility) ? `${volatility.toFixed(1)}%` : "—"}</div></div>
+        <div className="stat"><div className="k">Volatility</div><div className="v num">— <small>insufficient data</small></div></div>
         <div className="stat"><div className="k">NAV snapshots</div><div className="v num">{ui.chartHistoryMeta.count} <small>in {ui.range}</small></div></div>
         <div className="stat"><div className="k">Data availability</div><div className="v num">{ui.displayedScore} <small>/100</small></div></div>
       </div>
@@ -533,7 +532,7 @@ function AgentEntry({ ui, go }) {
         <span className="tag">{ui.portfolioPlan ? `${ui.portfolioPlan.regime || "Plan"} · confidence ${ui.portfolioPlan.confidence ?? "—"}` : "Not run yet"}</span>
       </div>
       <h3>Portfolio Agent</h3>
-      <p>{ui.portfolioPlan?.summary || "Reads NAV history, volatility, freshness and your paper book, then proposes a target across the B20 watchlist."}</p>
+      <p>{ui.portfolioPlan?.summary || "Reads NAV references, freshness and your paper book, then proposes a target across the B20 watchlist."}</p>
       <div className="mini">
         <div className="lbl"><span>Current book</span><span className="num">{current.length} assets</span></div>
         <div className="stack">{current.filter((row) => row.value > 0).map((row, index) => <i key={row.symbol} style={{ width: `${(row.value / (ui.portfolioMetrics.total || 1)) * 100}%`, background: PAL[index % PAL.length] }} />)}</div>
@@ -781,7 +780,7 @@ function ThesisScreen({ ui, item }) {
                 <div className="workspace-item-top"><b>{row.symbol}</b><span className={`workspace-status ${String(row.status || "").toLowerCase()}`}>{row.status}</span><time>{new Date(row.createdAt).toLocaleDateString([], { day: "2-digit", month: "short" })}</time></div>
                 <h3>{row.title}</h3>
                 <p>{row.note}</p>
-                <div className="workspace-outcome"><span>Outcome since entry</span><strong className={outcome.change === null ? "" : outcome.change >= 0 ? "up" : "down"}>{outcome.change === null ? "NAV pending" : `${outcome.change >= 0 ? "+" : ""}${outcome.change.toFixed(2)}%`}</strong><small>{outcome.current === null ? "Awaiting current NAV" : `Entry ${outcome.entry.toFixed(2)} → now ${outcome.current.toFixed(2)}`}</small></div>
+                <div className="workspace-outcome"><span>Outcome since entry · reference NAV</span><strong className={outcome.change === null ? "" : outcome.change >= 0 ? "up" : "down"}>{outcome.change === null ? "Comparison unavailable" : `${outcome.change >= 0 ? "+" : ""}${outcome.change.toFixed(2)}%`}</strong><small>{`Entry ${outcome.entry === null ? "—" : outcome.entry.toFixed(2)} → latest reference ${outcome.current === null ? "—" : outcome.current.toFixed(2)}`}</small><small className="workspace-outcome-source">{outcome.sourceLabel}. Entry NAV source time was not recorded.</small></div>
                 <div className="workspace-followup">
                   <div><span>Agent follow-up</span>{ui.followUpLoading[row.id] ? <ThinkingStatus>Checking market context…</ThinkingStatus> : <b>{ui.followUps[row.id]?.nextAction || "Waiting for market context"}</b>}</div>
                   {ui.followUps[row.id] && <small>{ui.followUps[row.id].reviewWindow} · confidence {ui.followUps[row.id].confidence}/100</small>}

@@ -34,11 +34,9 @@ function fallbackPlan(universe, holdings, reason, detail = {}) {
 
 function historyStats(rows = []) {
   const prices = rows.map((row) => Number(row?.price)).filter((value) => Number.isFinite(value) && value > 0)
-  if (prices.length < 2) return { historyCount: prices.length, historyChangePct: null, volatilityPct: null }
-  const returns = prices.slice(1).map((price, index) => ((price - prices[index]) / prices[index]) * 100).filter(Number.isFinite)
-  const mean = returns.reduce((sum, value) => sum + value, 0) / Math.max(returns.length, 1)
-  const variance = returns.reduce((sum, value) => sum + ((value - mean) ** 2), 0) / Math.max(returns.length, 1)
-  return { historyCount: prices.length, historyChangePct: ((prices.at(-1) - prices[0]) / prices[0]) * 100, volatilityPct: returns.length >= 2 ? Math.sqrt(variance) : null }
+  // Collection times are irregular and historical source timestamps are absent.
+  // They cannot support a comparable volatility measure or trend interval.
+  return { historyCount: prices.length, volatilityPct: null, volatilityStatus: 'insufficient_source_history' }
 }
 
 function parseModelJson(content) {
@@ -76,8 +74,7 @@ export default async function handler(request, response) {
     const holdings = Array.isArray(input?.holdings) ? input.holdings.slice(0, 24) : []
     if (!universe.length) return response.status(400).json({ error: 'Portfolio payload requires a B20 asset universe' })
 
-    // Only history *statistics* go to Vikey — historyCount, historyChangePct,
-    // volatilityPct — never the raw NAV points. The frontend sends up to 260
+    // Only the history count goes to the model, never raw NAV points. The frontend sends up to 260
     // points per asset, but they are reduced here before the upstream call,
     // so Vikey tokens stay proportional to the universe size, not its history
     // depth. (This corrects audit note L-10: the payload was already
@@ -97,7 +94,6 @@ export default async function handler(request, response) {
       pausedFeatures: Array.isArray(asset.pausedFeatures) ? asset.pausedFeatures.slice(0, 6) : [],
       dataQuality: asset.dataQuality || {},
       ...historyStats(Array.isArray(asset.navHistory) ? asset.navHistory.slice(-260) : []),
-      ...(typeof asset.volatility === 'number' && Number.isFinite(asset.volatility) && asset.volatility >= 0 ? { volatilityPct: asset.volatility } : {}),
     }))
     const compactHoldings = holdings.map((item) => ({
       symbol: String(item.symbol || '').slice(0, 24),
@@ -127,7 +123,7 @@ export default async function handler(request, response) {
         messages: [
           {
             role: 'system',
-            content: 'You are StockLens Portfolio Agent. Return only valid JSON with exactly these keys: summary (string), regime (one of Defensive, Balanced, Opportunistic), allocations (one object for every supplied universe symbol, each with symbol, targetPercent integer 0-100, reason string), actions (array of 2 concise strings), rebalanceNote (string), confidence (integer 0-100). Use only supplied B20 NAV/reference, supply, freshness, pause, data-quality, historyChangePct, volatilityPct and current paper holdings. Target percentages must sum to 100 and must not be equal by default: the score is data availability only and is not investment risk; never label an asset as low-risk, safe, high-risk, or assign asset risk; use observations and data availability, give 0% to assets without a usable NAV, and explain missing history. Keep this educational and paper-only: never recommend live execution, leverage, custody, or guaranteed returns. If holdings are empty, describe a starter allocation. Do not invent news, fundamentals, ownership, or liquidity.'
+            content: 'You are StockLens Portfolio Agent. Return only valid JSON with exactly these keys: summary (string), regime (one of Defensive, Balanced, Opportunistic), allocations (one object for every supplied universe symbol, each with symbol, targetPercent integer 0-100, reason string), actions (array of 2 concise strings), rebalanceNote (string), confidence (integer 0-100). Use only supplied B20 NAV/reference, supply, freshness, pause, data quality and current paper holdings. Historical source times are missing; volatility and trends cannot be assessed. Never infer or compare volatility. Target percentages must sum to 100 and must not be equal by default: the score is data availability only and is not investment risk; never label an asset as low-risk, safe, high-risk, or assign asset risk; use observations and data availability, give 0% to assets without a usable NAV, and explain missing history. Keep this educational and paper-only: never recommend live execution, leverage, custody, or guaranteed returns. If holdings are empty, describe a starter allocation. Do not invent news, fundamentals, ownership, or liquidity.'
           },
           { role: 'user', content: JSON.stringify({ universe: compactUniverse, currentPaperHoldings: compactHoldings }) },
         ],
@@ -171,6 +167,7 @@ export default async function handler(request, response) {
       }))
     }
     const prose = [result.summary, result.rebalanceNote, ...(result.actions || []), ...allocations.map(item => item.reason)].join(' ')
+    if (provider.name !== 'Groq' && /volatil(?:ity|e)/i.test(prose)) return response.status(200).json(fallbackPlan(compactUniverse, compactHoldings, 'unsupported_volatility_claim'))
     if (/(?:low(?:er)?|high(?:er)?|moderate|elevated|safe)\s*[- ]?\s*risk|risk\s*(?:is|:|of)?\s*(?:low(?:er)?|high(?:er)?|moderate|elevated)/i.test(prose)) return response.status(200).json(fallbackPlan(compactUniverse, compactHoldings, 'unsupported_risk_claim'))
     const confidenceMap = { low: 35, medium: 60, high: 80 }
     const rawConfidence = Number(result.confidence)

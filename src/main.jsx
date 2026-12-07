@@ -27,6 +27,7 @@ import { TerminalShell } from "./terminal-shell.jsx";
 import { resolveShareId } from "./thesis-share.js";
 import { guardedWalletProvider, walletIsOnBaseSepolia } from "./wallet-network.js";
 import { navFreshness } from "./market-freshness.js";
+import { thesisNavOutcome, thesisDrawdownAlert } from "./thesis-nav.js";
 import { dataQualityScore, retainLoadedHistory } from "./data-quality.js";
 import { legacyProofScore } from "./legacy-proof-score.js";
 import { proofChangeBps, displayProofChange } from "./proof-change.js";
@@ -203,11 +204,9 @@ function numericPrice(value) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function SharedThesisPage({ thesis, marketAssets, onExit }) {
+function SharedThesisPage({ thesis, marketAssets, marketClock, onExit }) {
   const [copyStatus, setCopyStatus] = useState("");
-  const entry = numericPrice(thesis.entryPriceValue ?? thesis.entryPrice);
-  const current = numericPrice(marketAssets[thesis.symbol]?.price);
-  const change = entry && current ? ((current - entry) / entry) * 100 : null;
+  const { current, change, sourceLabel } = thesisNavOutcome(thesis, marketAssets[thesis.symbol], marketClock);
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -224,7 +223,7 @@ function SharedThesisPage({ thesis, marketAssets, onExit }) {
         <div className="shared-thesis-heading"><div><h1>{thesis.title}</h1><p>{thesis.symbol} · {thesis.assetName || "Tokenized equity"} · Base B20</p></div><span className={`workspace-status ${(thesis.status || "OPEN").toLowerCase()}`}>{thesis.status || "OPEN"}</span></div>
         <div className="shared-thesis-grid">
           <section className="shared-thesis-card shared-thesis-note"><span>THESIS</span><p>{thesis.note}</p><div className="shared-thesis-meta"><span>CREATED <b>{new Date(thesis.createdAt).toLocaleDateString([], { day: "2-digit", month: "short", year: "numeric" })}</b></span><span>MODEL <b>{thesis.source || "StockLens baseline"}</b></span></div></section>
-          <section className="shared-thesis-card"><span>OUTCOME SINCE ENTRY / LIVE NAV</span><strong className={change === null ? "" : change >= 0 ? "up" : "down"}>{change === null ? "NAV PENDING" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}</strong><div className="shared-thesis-metrics"><span>ENTRY <b>{thesis.entryPrice || "—"}</b></span><span>CURRENT <b>{current ? formatUSD(current) : "—"}</b></span><span>RECORDED SCORE <b>{thesis.score ?? "—"}/100</b></span><span>CONVICTION <b>{thesis.conviction ?? "—"}/5</b></span><span>TARGET <b>{thesis.target === null || thesis.target === undefined ? "—" : `${thesis.target}%`}</b></span><span>REVIEWED <b>{(thesis.lastReviewedAt || thesis.reviewedAt) ? new Date(thesis.lastReviewedAt || thesis.reviewedAt).toLocaleDateString([], { day: "2-digit", month: "short" }) : "Not yet"}</b></span></div></section>
+          <section className="shared-thesis-card"><span>OUTCOME SINCE ENTRY / REFERENCE NAV</span><strong className={change === null ? "" : change >= 0 ? "up" : "down"}>{change === null ? "NAV PENDING" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}</strong><div className="shared-thesis-metrics"><span>ENTRY <b>{thesis.entryPrice || "—"}</b></span><span>LATEST REFERENCE <b>{current ? formatUSD(current) : "—"}</b></span><span>RECORDED SCORE <b>{thesis.score ?? "—"}/100</b></span><span>CONVICTION <b>{thesis.conviction ?? "—"}/5</b></span><span>TARGET <b>{thesis.target === null || thesis.target === undefined ? "—" : `${thesis.target}%`}</b></span><span>REVIEWED <b>{(thesis.lastReviewedAt || thesis.reviewedAt) ? new Date(thesis.lastReviewedAt || thesis.reviewedAt).toLocaleDateString([], { day: "2-digit", month: "short" }) : "Not yet"}</b></span></div><small>{sourceLabel}. Entry NAV source time was not recorded.</small></section>
         </div>
         <div className="shared-thesis-proof"><span>DATA CONTEXT</span><b>B20 NAV / BASE MAINNET 8453</b><b>PAPER REGISTRY / BASE SEPOLIA 84532</b><small>Shared snapshot. Recorded scores may use older methods and are not an asset-risk rating. This page does not execute trades, custody funds, or provide financial advice.</small></div>
         <div className="shared-thesis-actions"><button type="button" onClick={copyLink}>COPY LINK ↗</button><button type="button" onClick={onExit}>OPEN STOCKLENS TERMINAL ↗</button><span role="status">{copyStatus}</span></div>
@@ -1011,7 +1010,6 @@ function App() {
         pausedFeatures: item.pausedFeatures,
         dataQuality: { ...item.dataQuality, history: Array.isArray(item.navHistory) && item.navHistory.length >= 3 },
         navHistory: Array.isArray(item.navHistory) ? item.navHistory.slice(-260) : [],
-        volatility: item.volatility ?? null,
       }));
       const result = await fetch("/api/portfolio", {
         method: "POST",
@@ -1257,18 +1255,16 @@ function App() {
   }
 
   function thesisOutcome(item) {
-    const entry = numericPrice(item.entryPriceValue ?? item.entryPrice);
-    const current = numericPrice(marketAssets[item.symbol]?.price);
-    const change = entry && current ? ((current - entry) / entry) * 100 : null;
-    return { entry, current, change };
+    return thesisNavOutcome(item, marketAssets[item.symbol], marketClock);
   }
 
   const thesisAlerts = thesisWorkspace.flatMap((item) => {
     const outcome = thesisOutcome(item);
     const followUp = followUps[item.id];
     const alerts = [];
-    if (outcome.change !== null && outcome.change <= -5) alerts.push({ id: `${item.id}-drawdown`, symbol: item.symbol, severity: "HIGH", title: "Return below thesis threshold", detail: `${outcome.change.toFixed(2)}% since entry. Reassess invalidation before adding risk.` });
-    if (followUp?.reviewWindow?.toLowerCase().includes("today") || followUp?.reviewWindow?.toLowerCase().includes("24 hours")) alerts.push({ id: `${item.id}-review`, symbol: item.symbol, severity: "REVIEW", title: "Thesis needs review", detail: followUp.nextAction });
+    const drawdown = thesisDrawdownAlert(item, outcome);
+    if (drawdown) alerts.push(drawdown);
+    if (followUp?.reviewWindow?.toLowerCase().includes("today") || followUp?.reviewWindow?.toLowerCase().includes("24 hours")) alerts.push({ id: `${item.id}-review`, symbol: item.symbol, severity: "REVIEW", title: "Thesis needs review", detail: `${followUp.nextAction} Latest reference: ${outcome.sourceLabel}. Follow-up reflects its last run.` });
     if (item.status === "OPEN" && !item.lastReviewedAt && !followUp) alerts.push({ id: `${item.id}-first-review`, symbol: item.symbol, severity: "NEW", title: "First review pending", detail: "Run the follow-up agent after the first NAV observation." });
     return alerts;
   }).filter((alert) => !dismissedAlerts[alert.id]);
@@ -1278,7 +1274,7 @@ function App() {
     return <div className="shared-thesis-loading">READING SERVER-SIDE THESIS…</div>;
   }
   if (sharedThesis) {
-    return <SharedThesisPage thesis={sharedThesis} marketAssets={marketAssets} onExit={() => { window.history.replaceState({}, "", window.location.pathname); setSelected(sharedThesis.symbol); setSharedThesis(null); window.setTimeout(() => document.getElementById("watchlist")?.scrollIntoView({ behavior: "smooth" }), 0); }} />;
+    return <SharedThesisPage thesis={sharedThesis} marketAssets={marketAssets} marketClock={marketClock} onExit={() => { window.history.replaceState({}, "", window.location.pathname); setSelected(sharedThesis.symbol); setSharedThesis(null); window.setTimeout(() => document.getElementById("watchlist")?.scrollIntoView({ behavior: "smooth" }), 0); }} />;
   }
 
   const pick = (symbol) => {
