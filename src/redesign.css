@@ -634,7 +634,7 @@ html[data-theme="dark"] .wl-active { box-shadow: inset 0 0 0 1px #5c4d86; }
   font-size: 13.5px;
   font-weight: 500;
 }
-.price-row { align-items: flex-end; gap: 16px; margin: 20px 0 4px; }
+.price-row { align-items: flex-end; flex-wrap: wrap; gap: 16px; margin: 20px 0 4px; }
 .price { font-size: 64px !important; font-weight: 500 !important; line-height: 1 !important; letter-spacing: -0.045em !important; color: var(--ink) !important; }
 .chg {
   display: inline-flex;
@@ -1463,4 +1463,5 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 .agent-context-asset dt { color: var(--muted); }
 .agent-context-asset dd { margin: 0; overflow-wrap: anywhere; }
 .price-row .chg { height: auto; min-height: 30px; max-width: 190px; line-height: 1.25; padding: 6px 11px; }
+.price-row .chg-unavailable { flex-shrink: 0; max-width: 100%; white-space: nowrap; font-size: 12px; }
 @media (max-width: 620px) { .market-context { margin-top: 12px; padding: 10px 12px; } .price-row { flex-wrap: wrap; } }
