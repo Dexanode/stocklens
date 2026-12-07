@@ -105,7 +105,7 @@ function Sidebar({ active, go, collapsed, onToggle }) {
     </button>
     <div className="sl-sidebar-caption">RESEARCH WORKSPACE</div>
     <nav id="sidebar-sections" className="sl-sidebar-nav" aria-label="Sections">
-      {links.map(([key, label]) => <button key={key} type="button" className={active === key ? "on" : ""} aria-label={label} aria-current={active === key ? "page" : undefined} title={label} onClick={() => go(key, key === "brief" ? "lens" : undefined)}><SidebarIcon name={key} /><span>{label}</span></button>)}
+      {links.map(([key, label]) => <button key={key} type="button" className={active === key ? "on" : ""} aria-label={label} aria-current={active === key ? "page" : undefined} title={label} onClick={() => go(key)}><SidebarIcon name={key} /><span>{label}</span></button>)}
     </nav>
     <div className="sl-sidebar-footer"><span>BASE MAINNET · NAV</span><span>BASE SEPOLIA · PROOFS</span><small>Paper research only</small></div>
   </aside>;
@@ -125,11 +125,10 @@ function ShellInner({ ui }) {
     try { window.localStorage.setItem("stocklens-sidebar-collapsed", String(next)); } catch {}
   }
   const [distance, setDistance] = useState(10);
-  const [section, setSection] = useState("markets");
   const [chartIntro, setChartIntro] = useState(true);
   const [navFlash, setNavFlash] = useState(false);
   const item = rise(distance);
-  const active = ui.screen === "markets" ? (section === "brief" ? "brief" : "markets") : ui.screen;
+  const active = ui.screen;
   const Icon = ui.AssetIcon;
   const Wallet = ui.WalletButton;
 
@@ -151,8 +150,7 @@ function ShellInner({ ui }) {
 
   function go(next, anchor) {
     setDistance(6);
-    setSection(next);
-    ui.setScreen(next === "brief" ? "markets" : next);
+    ui.setScreen(next);
     const behavior = reduce ? "auto" : "smooth";
     window.setTimeout(() => {
       if (anchor) document.getElementById(anchor)?.scrollIntoView({ behavior, block: "start" });
@@ -185,6 +183,7 @@ function ShellInner({ ui }) {
           <main>
             <motion.div key={ui.screen} initial="hidden" animate="show" variants={list}>
               {ui.screen === "markets" && <Dashboard ui={ui} item={item} go={go} chartIntro={chartIntro} navFlash={navFlash} Icon={Icon} />}
+              {ui.screen === "brief" && <ResearchScreen ui={ui} item={item} go={go} Icon={Icon} />}
               {ui.screen === "agent" && <AgentScreen ui={ui} item={item} go={go} Icon={Icon} />}
               {ui.screen === "paper" && <PaperScreen ui={ui} item={item} Icon={Icon} Wallet={Wallet} />}
               {ui.screen === "theses" && <ThesisScreen ui={ui} item={item} Icon={Icon} />}
@@ -374,6 +373,52 @@ function Dashboard({ ui, item, go, chartIntro, navFlash, Icon }) {
   );
 }
 
+function ResearchScreen({ ui, item, go, Icon }) {
+  const rows = ui.filteredMarketAssets;
+  const count = Object.keys(ui.marketAssets).length;
+  return (
+    <div className="screen-block">
+      <motion.div className="phead" initial="hidden" animate="show" variants={item}>
+        <div>
+          <h1 className="page-title">Research <span className="muted">{count ? `· ${count} B20 stocks on Base.` : ""}</span></h1>
+          <p className="lede">Every research brief in the universe, in one place. Open any asset to read the full brief on Markets.</p>
+          <label className="market-search research-search" id="research-search">
+            <span aria-hidden="true">⌕</span>
+            <input value={ui.marketSearch} onChange={(event) => ui.setMarketSearch(event.target.value)} placeholder="Ticker or name" aria-label="Search research briefs" />
+          </label>
+        </div>
+      </motion.div>
+      <motion.section className="card" initial="hidden" animate="show" variants={item}>
+        <div className="card-h"><h2>Brief index</h2><span className="sub num">{rows.length} assets</span></div>
+        {rows.length === 0 ? <p className="lede" style={{ padding: "0 20px 18px" }}>No assets match the current search or filter. Clear the search to see the full universe.</p> : (
+          <div className="research-list">
+            {rows.map(([symbol, row]) => {
+              const status = ui.navFreshness(row, ui.marketClock);
+              const pending = !ui.hasNav(row) || row.change == null || row.change === "N/A";
+              const takeaway = ui.riskBriefs[symbol] || (row.bull && row.bull !== "—" ? row.bull : "No brief text yet — open the asset for the baseline brief.");
+              return (
+                <article key={symbol} className="research-row">
+                  <Icon symbol={symbol} />
+                  <div className="research-main">
+                    <div className="research-head"><b>{symbol}</b><span className="muted"> · {row.name}</span><span className="tag">{freshCopy(status)}</span></div>
+                    <p className="research-takeaway">{takeaway}</p>
+                    {row.bear && row.bear !== "—" && <p className="research-bear">Bear — {row.bear}</p>}
+                  </div>
+                  <div className="research-side">
+                    <span className="research-nav"><b className="num">{ui.hasNav(row) ? row.price : "—"}</b><small className={`num ${pending ? "flat" : toneOf(row.change)}`}>{pending ? "24h —" : `${row.change} · 24h`}</small></span>
+                    <span className="research-score num">Score {row.score ?? "—"}<small>/100</small></span>
+                    <button className="btn ghost" type="button" onClick={() => { ui.pick(symbol); go("markets", "lens"); }}>Open brief →</button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </motion.section>
+    </div>
+  );
+}
+
 function rangeRows(history, range) {
   const days = { "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
   const cutoff = Date.now() - (days[range] || 30) * 864e5;
@@ -425,13 +470,14 @@ function AssetButton({ symbol, item, ui, Icon, layout = false }) {
   const active = symbol === ui.selected;
   const status = ui.navFreshness(item, ui.marketClock);
   const pending = !ui.hasNav(item) || item.change == null || item.change === "N/A";
+  const nameStatus = status === "delayed" ? " · Delayed" : status === "current" ? "" : " · Pending";
   return (
     <button type="button" className={`asset-row ${active ? "active" : ""}`} onClick={() => ui.pick(symbol)}>
       {active && layout && <motion.span layoutId="wl-active" className="wl-active" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
       <Icon symbol={symbol} />
-      <span className="asset-name">
+      <span className="asset-name" title={`${item.name}${nameStatus}`}>
         <b>{symbol}</b>
-        <small>{item.name}{status === "delayed" ? " · Delayed" : status === "current" ? "" : " · Pending"}</small>
+        <small>{item.name}{nameStatus}</small>
       </span>
       <Spark history={item.navHistory} change={item.change} />
       <span className="asset-price">
@@ -591,6 +637,14 @@ function AgentScreen({ ui, item, go, Icon }) {
   const reduces = trades.filter((row) => row.action === "REDUCE").length;
   const moved = trades.reduce((sum, row) => sum + Math.abs(row.deltaValue), 0);
   const showTarget = ui.agentMorphing || ui.agentApplied;
+  // Bars are percentages of the whole book (typically 6–11%), so drawn at
+  // face value they collapse into a few-pixel sliver at the left of the
+  // track and read as "not rendering". Scale every bar to the largest
+  // allocation in this table instead, so bars stay proportional to each
+  // other and comparable at a glance. Exact percentages stay in the
+  // Now / Target columns, and the target mark uses the same scale.
+  const allocScale = Math.max(1, ...rows.map((row) => Math.max(Number(row.currentPercent) || 0, Number(row.targetPercent) || 0)));
+  const allocWidth = (value) => `${(Math.max(0, Number(value) || 0) / allocScale) * 100}%`;
   const previous = new Map((ui.portfolioUndo || []).map((row) => [row.symbol, Number(row.notional)]));
   return (
     <div className={`screen-block ${ui.agentApplied ? "is-after" : ""}`}>
@@ -622,10 +676,10 @@ function AgentScreen({ ui, item, go, Icon }) {
                 {rows.map((row, index) => (
                   <div key={row.symbol} className="arow">
                     <span className="a"><Icon symbol={row.symbol} />{row.symbol}</span>
-                    <div className="track" aria-hidden="true">
-                      <span className="cur" style={{ width: `${Math.min(100, row.currentPercent)}%` }} />
-                      <motion.span className="rebalance-bar bar" initial={false} animate={{ width: `${Math.min(100, showTarget ? Number(row.targetPercent) : row.currentPercent)}%` }} transition={{ duration: 0.9, ease: easeOut, delay: showTarget ? index * 0.04 : 0 }} />
-                      <span className="ghost" style={{ left: `calc(${Math.min(100, Number(row.targetPercent) || 0)}% - 1px)` }} />
+                    <div className="track" aria-hidden="true" title={`Current ${row.currentPercent.toFixed(0)}% · Target ${row.targetPercent}%`}>
+                      <span className="cur" style={{ width: allocWidth(row.currentPercent) }} />
+                      <motion.span className="rebalance-bar bar" initial={false} animate={{ width: allocWidth(showTarget ? Number(row.targetPercent) : row.currentPercent) }} transition={{ duration: 0.9, ease: easeOut, delay: showTarget ? index * 0.04 : 0 }} />
+                      <span className="ghost" style={{ left: `calc(${allocWidth(row.targetPercent)} - 1px)` }} />
                     </div>
                     <span className="n num muted">{row.currentPercent.toFixed(0)}%</span>
                     <span className="n num">{row.targetPercent}%</span>
@@ -634,6 +688,7 @@ function AgentScreen({ ui, item, go, Icon }) {
                 ))}
               </div>
             )}
+            {rows.length > 0 && <p className="alloc-note">Bars are scaled to the largest allocation in this table so small weights stay comparable; exact percentages are in the Now and Target columns.</p>}
             {ui.portfolioPlan && <AgentDataContext plan={ui.portfolioPlan} />}
           </motion.section>
           <motion.section className="card" initial="hidden" animate="show" variants={item}>
@@ -879,7 +934,7 @@ function BottomNav({ active, go }) {
   return (
     <nav className="mobile-nav sl-bnav" aria-label="Sections">
       <button type="button" className={active === "markets" ? "on" : ""} onClick={() => go("markets")}>Markets</button>
-      <button type="button" className={active === "brief" ? "on" : ""} onClick={() => go("brief", "lens")}>Brief</button>
+      <button type="button" className={active === "brief" ? "on" : ""} onClick={() => go("brief")}>Research</button>
       <button type="button" className={active === "agent" ? "on" : ""} onClick={() => go("agent")} aria-label="Portfolio Agent"><span className="fab"><BrandMark size={26} /></span>Agent</button>
       <button type="button" className={active === "paper" ? "on" : ""} onClick={() => go("paper")}>Paper</button>
       <button type="button" className={active === "theses" ? "on" : ""} onClick={() => go("theses")}>Theses</button>

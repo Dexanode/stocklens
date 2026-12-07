@@ -60,10 +60,15 @@ export function Spark({ history, change }) {
   );
 }
 
-function chartTimeX(timestamp, range) {
-  const days = { "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
-  const duration = (days[range] || 30) * 864e5;
-  return 4 + 720 * Math.max(0, Math.min(1, (Number(timestamp) - (Date.now() - duration)) / duration));
+// Map a timestamp onto the chart's x-axis (viewBox units 4..724) using the
+// DATA extent (first..last observation) as the domain — not the full nominal
+// range window. NAV history only covers the days since collection started, so
+// mapping onto the whole 1Y/3M window squished every point into a narrow
+// strip at the right edge. When all points share one timestamp, centre them.
+export function timeX(timestamp, start, end) {
+  const span = Number(end) - Number(start);
+  const ratio = span > 0 ? (Number(timestamp) - Number(start)) / span : 0.5;
+  return 4 + 720 * Math.max(0, Math.min(1, ratio));
 }
 
 function lineGeometry(points) {
@@ -81,17 +86,20 @@ function lineGeometry(points) {
   };
 }
 
-function CandleLayer({ candles, range, reduce }) {
+function CandleLayer({ candles, reduce }) {
   const low = Math.min(...candles.map((candle) => candle.low));
   const high = Math.max(...candles.map((candle) => candle.high));
   const padding = Math.max((high - low) * 0.1, high * 0.001, 0.01);
   const bottom = low - padding;
   const scale = high + padding - bottom;
+  const stamps = candles.map((candle) => Number(candle.timestamp));
+  const start = Math.min(...stamps);
+  const end = Math.max(...stamps);
   const y = (value) => 90 - ((value - bottom) / scale) * 90;
   return (
     <g>
       {candles.map((candle, index) => {
-        const x = Math.max(8, Math.min(720, chartTimeX(candle.timestamp, range)));
+        const x = Math.max(8, Math.min(720, timeX(candle.timestamp, start, end)));
         const openY = y(candle.open);
         const closeY = y(candle.close);
         const top = Math.min(openY, closeY);
@@ -122,6 +130,11 @@ export function NavChart({ points, candles = [], mode = "area", tone = "flat", r
   const showLine = mode !== "candles" && geo;
   const showCandles = mode === "candles" && candles.length >= 2;
   const draw = { duration: reduce ? 0 : intro ? 1.1 : 0.8, ease: easeInOut };
+  // Keep the last-price badge fully inside the chart stage: anchor it to the
+  // end of the line, but clamp it away from both edges (the badge used to sit
+  // flush at right: 0 and was cut off at the stage edge).
+  const badgeLeft = geo ? Math.min(Math.max((geo.end[0] / 728) * 100, 16), 84) : 84;
+  const badgeTop = geo ? Math.min(Math.max((geo.end[1] / 90) * 100, 9), 91) : 50;
   return (
     <div className="chart-block">
       <div className="chart-y">
@@ -158,10 +171,10 @@ export function NavChart({ points, candles = [], mode = "area", tone = "flat", r
                 animate={{ pathLength: 1 }}
                 transition={draw}
               />
-              <line x1="0" x2="700" y1={geo.end[1]} y2={geo.end[1]} stroke={color} strokeOpacity="0.35" strokeDasharray="3 3" />
+              <line x1="0" x2={geo.end[0]} y1={geo.end[1]} y2={geo.end[1]} stroke={color} strokeOpacity="0.35" strokeDasharray="3 3" />
             </>
           )}
-          {showCandles && <CandleLayer candles={candles} range={range} reduce={reduce} />}
+          {showCandles && <CandleLayer candles={candles} reduce={reduce} />}
         </svg>
         {showLine && (
           <motion.span
@@ -173,7 +186,7 @@ export function NavChart({ points, candles = [], mode = "area", tone = "flat", r
           />
         )}
         {showLine && priceLabel && (
-          <span className="value-badge num" style={{ top: `${(geo.end[1] / 90) * 100}%` }}>{priceLabel}</span>
+          <span className="value-badge num" style={{ left: `${badgeLeft}%`, top: `${badgeTop}%`, transform: "translate(-100%, -50%)" }}>{priceLabel}</span>
         )}
         {!showLine && !showCandles && empty}
       </div>

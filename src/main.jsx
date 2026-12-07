@@ -24,6 +24,7 @@ import "./b20.css";
 import "./market-layout.css";
 import "./redesign.css";
 import { TerminalShell } from "./terminal-shell.jsx";
+import { timeX } from "./visual.jsx";
 import { resolveShareId } from "./thesis-share.js";
 import { guardedWalletProvider, walletIsOnBaseSepolia } from "./wallet-network.js";
 import { navFreshness } from "./market-freshness.js";
@@ -315,7 +316,12 @@ function pointsFromSnapshots(history = [], range) {
   const padding = Math.max((high - low) * 0.1, high * 0.001, 0.01);
   const bottom = low - padding;
   const scale = high + padding - bottom;
-  return rows.map((row) => `${chartTimeX(row.timestamp, range)},${90 - ((Number(row.price) - bottom) / scale) * 90}`).join(" ");
+  // X positions span the observed data (first..last snapshot), not the full
+  // nominal range window — NAV history only covers recent days, so the old
+  // full-window mapping squished every point into a strip at the right edge.
+  const start = Number(rows[0].timestamp);
+  const end = Number(rows.at(-1).timestamp);
+  return rows.map((row) => `${timeX(row.timestamp, start, end).toFixed(1)},${90 - ((Number(row.price) - bottom) / scale) * 90}`).join(" ");
 }
 
 function CandleChart({ candles, color, range }) {
