@@ -471,7 +471,7 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
         {nav == null ? <div className="price num">—</div> : (
           <NumberFlow className="price num" value={nav} format={{ style: "currency", currency: "USD", minimumFractionDigits: 2 }} transformTiming={flowTiming} spinTiming={flowTiming} opacityTiming={{ duration: 350, easing: "ease-out" }} />
         )}
-        <div className={`chg num ${tone}`}>{changeUnavailable ? "24h change unavailable" : <>{tone === "up" ? "↗" : tone === "down" ? "↘" : ""} {asset.change} <span>24h</span></>}</div>
+        <div className={`chg num ${tone}${changeUnavailable ? " chg-unavailable" : ""}`}>{changeUnavailable ? "24h change unavailable" : <>{tone === "up" ? "↗" : tone === "down" ? "↘" : ""} {asset.change} <span>24h</span></>}</div>
       </div>
       <div className="navline">
         <span className="live"><span className={`pulse ${status === "current" ? "" : "stale"}`} />{freshCopy(status)}</span>
