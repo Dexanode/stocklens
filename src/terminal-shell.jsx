@@ -91,7 +91,7 @@ function SidebarIcon({ name }) {
     markets: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
     brief: <><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5M7 10h6M10 7v6" /></>,
     agent: <><rect x="4" y="7" width="16" height="13" rx="3" /><path d="M12 3v4M8 12h.01M16 12h.01M8 16h8" /></>,
-    paper: <><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" /></>,
+    paper: <><path d="M9.5 3h5" /><path d="M10.5 3v5.2L5 18.5A2 2 0 0 0 6.8 21.5h10.4a2 2 0 0 0 1.8-3L13.5 8.2V3" /><path d="M7.5 14.5h9" /></>,
     theses: <><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h4" /></>,
     callouts: <><path d="M4 10v4h2l6 4V6l-6 4H4z" /><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10" /></>,
   };
@@ -99,7 +99,7 @@ function SidebarIcon({ name }) {
 }
 
 function Sidebar({ active, go, collapsed, onToggle }) {
-  const links = [["markets", "Markets"], ["brief", "Research"], ["callouts", "Callouts"], ["agent", "Portfolio Agent"], ["paper", "Paper lab"], ["theses", "Theses"]];
+  const links = [["markets", "Markets"], ["brief", "Research"], ["agent", "Portfolio Agent"], ["paper", "Paper lab"], ["theses", "Theses"], ["callouts", "Callouts"]];
   return <aside className="sl-sidebar" aria-label="StockLens navigation">
     <button className="sl-sidebar-brand" type="button" onClick={() => go("markets")} aria-label="StockLens home">
       <img src="/brand-icon-dark.svg?v=animated1" alt="" /><span>StockLens</span>
@@ -1016,10 +1016,10 @@ function BottomNav({ active, go }) {
     <nav className="mobile-nav sl-bnav" aria-label="Sections">
       <button type="button" className={active === "markets" ? "on" : ""} onClick={() => go("markets")}>Markets</button>
       <button type="button" className={active === "brief" ? "on" : ""} onClick={() => go("brief")}>Research</button>
-      <button type="button" className={active === "callouts" ? "on" : ""} onClick={() => go("callouts")}>Callouts</button>
       <button type="button" className={active === "agent" ? "on" : ""} onClick={() => go("agent")} aria-label="Portfolio Agent"><span className="fab"><BrandMark size={26} /></span>Agent</button>
       <button type="button" className={active === "paper" ? "on" : ""} onClick={() => go("paper")}>Paper</button>
       <button type="button" className={active === "theses" ? "on" : ""} onClick={() => go("theses")}>Theses</button>
+      <button type="button" className={active === "callouts" ? "on" : ""} onClick={() => go("callouts")}>Callouts</button>
     </nav>
   );
 }
