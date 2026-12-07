@@ -597,7 +597,7 @@ function AgentScreen({ ui, item, go, Icon }) {
       <motion.div className="phead" initial="hidden" animate="show" variants={item}>
         <div>
           <h1 className="page-title">Portfolio Agent <span className="muted">{ui.agentApplied ? "· applied to paper book" : "· rebalance preview"}</span></h1>
-          <p className="lede">Target weighted by data availability, not asset risk. Paper-only: no orders are placed. The onchain proof is optional.</p>
+          <p className="lede">{ui.portfolioPlan?.fallback ? "Fallback target weighted by data availability, not asset risk." : ui.portfolioPlan ? "Model-proposed target; data availability is not an asset-risk rating." : "Review proposed targets alongside data availability; asset risk is not assessed."} Paper-only: no orders are placed. The onchain proof is optional.</p>
         </div>
         <div className="bookchip">
           <div className="agent-sum">
