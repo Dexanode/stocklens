@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useState } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserProvider, Contract, JsonRpcProvider } from "ethers";
 import "@rainbow-me/rainbowkit/styles.css";
@@ -287,6 +287,14 @@ function isTrending(item) {
   return (Number.isFinite(change) && Math.abs(change) >= 1) || Number(item?.score || 0) >= 75;
 }
 
+// Identity of a thesis for duplicate detection: symbol + title + note +
+// conviction. A " (copy)" suffix does not make a new thesis — a duplicated
+// record is the same content as the original.
+function thesisContentKey(item) {
+  const title = String(item?.title || "").replace(/( \(copy\))+$/, "").trim();
+  return [item?.symbol || "", title, String(item?.note || "").trim(), Number(item?.conviction) || 0].join(" | ");
+}
+
 function chartRangeLabels(range) {
   return {
     "1W": ["7D AGO", "3D AGO", "NOW"],
@@ -447,6 +455,12 @@ function App() {
   const [budget, setBudget] = useState(1000);
   const [budgetMode, setBudgetMode] = useState("manual");
   const [usdcBalance, setUsdcBalance] = useState(null);
+  // idle = no wallet yet · loading = reading · ready = balance known ·
+  // unavailable = wallet connected but the balance could not be read.
+  // The Buy card must never say "connect a wallet" while a wallet is
+  // connected — that contradiction came from reading the balance only
+  // through window.ethereum, which a WalletConnect session does not have.
+  const [usdcBalanceState, setUsdcBalanceState] = useState("idle");
   const [isSimulating, setIsSimulating] = useState(false);
   const [wallet, setWallet] = useState("");
   const [portfolio, setPortfolio] = useState(() => {
@@ -493,6 +507,22 @@ function App() {
   const [thesisWorkspace, setThesisWorkspace] = useState(() => {
     try { return JSON.parse(window.localStorage.getItem("stocklens-thesis-workspace-v1") || "[]"); } catch { return []; }
   });
+  // Two saved theses are the same thesis when symbol, title, note and
+  // conviction match — the "(copy)" suffix a duplicated thesis carries is
+  // stripped, so a duplicated record still counts as the original. The
+  // workspace itself is never rewritten (the stored records live in the
+  // user's browser and in the Blob store, and there is no DELETE endpoint
+  // by design); the UI shows each unique thesis once instead.
+  const visibleThesisWorkspace = useMemo(() => {
+    const keys = thesisWorkspace.map(thesisContentKey);
+    // Newest-first list: keep the last occurrence of each key, i.e. the
+    // earliest-created record of the identical set.
+    return thesisWorkspace.filter((item, index) => keys.lastIndexOf(keys[index]) === index);
+  }, [thesisWorkspace]);
+  // Guards a double-click / double-submit from minting two identical
+  // theses before state updates. Self-healing timestamp: a stuck guard
+  // can never block saves for more than 10s.
+  const thesisSavingRef = useRef(0);
   const [thesisTitle, setThesisTitle] = useState("");
   const [thesisNote, setThesisNote] = useState("");
   const [thesisConviction, setThesisConviction] = useState(3);
@@ -586,7 +616,7 @@ function App() {
   };
   const displayedScore = dataQualityScore(asset, marketClock);
   const displayedRisk = "Not assessed";
-  const modelLabel = riskLoading ? "MODEL / THINKING…" : matchingInsight ? (insight.fallback ? "MODEL / FALLBACK" : `MODEL / ${insight.source || "AI"}`) : "MODEL / BASELINE";
+  const modelLabel = riskLoading ? "MODEL / THINKING…" : matchingInsight ? (insight.fallback ? "MODEL / RULES-BASED" : `MODEL / ${insight.source || "AI"}`) : "MODEL / BASELINE";
   const scoreBasis = "NAV availability · recent timestamp · history observations · comparison change / 25 points each";
   const allocation = useMemo(() => {
     const price = Number(String(asset.price).replace(/[$,]/g, ""));
@@ -649,9 +679,14 @@ function App() {
   useEffect(() => {
     setWallet(address || "");
     if (address) {
-      setNotice("Wallet connected on Base Sepolia. Ready for an onchain proof.");
+      // Wagmi is configured with Base Sepolia only, but say so only when
+      // the connected chain actually is Base Sepolia — never claim a
+      // network the wallet has not confirmed.
+      setNotice(chainId === 84532
+        ? "Wallet connected on Base Sepolia. Ready for an onchain proof."
+        : "Wallet connected. Switch to Base Sepolia for onchain proofs.");
     }
-  }, [address]);
+  }, [address, chainId]);
 
   useEffect(() => {
     let active = true;
@@ -786,20 +821,35 @@ function App() {
   }, [sharedThesisId]);
 
   useEffect(() => {
-    thesisWorkspace.slice(0, 5).forEach((item) => {
+    visibleThesisWorkspace.slice(0, 5).forEach((item) => {
       if (!followUps[item.id] && !followUpLoading[item.id]) runFollowUp(item);
     });
-  }, [thesisWorkspace.length, marketAssets]);
+  }, [visibleThesisWorkspace.length, marketAssets]);
 
   useEffect(() => {
     let active = true;
     async function readUsdcBalance() {
-      if (!wallet || wallet === "preview" || !window.ethereum) {
+      if (!wallet || wallet === "preview") {
         setUsdcBalance(null);
+        setUsdcBalanceState("idle");
         return;
       }
+      // Read through the actually-connected wallet's provider first: a
+      // WalletConnect session has no window.ethereum, so reading only the
+      // injected provider left the balance null while the header (wagmi)
+      // correctly showed the wallet as connected — the Paper lab then told
+      // a connected user to "connect a wallet". Fall back to the injected
+      // provider for wallets that connect that way.
+      let walletProvider = null;
+      try { walletProvider = connector ? await connector.getProvider() : null; } catch { walletProvider = null; }
+      walletProvider = walletProvider || window.ethereum;
+      if (!walletProvider) {
+        if (active) { setUsdcBalance(null); setUsdcBalanceState("unavailable"); }
+        return;
+      }
+      if (active) setUsdcBalanceState("loading");
       try {
-        const provider = new BrowserProvider(window.ethereum);
+        const provider = new BrowserProvider(walletProvider);
         const token = new Contract(USDC_ADDRESS, USDC_ABI, provider);
         const [raw, decimals] = await Promise.all([
           token.balanceOf(wallet),
@@ -808,17 +858,18 @@ function App() {
         if (active) {
           const balance = Number(raw) / 10 ** Number(decimals);
           setUsdcBalance(balance);
+          setUsdcBalanceState("ready");
           setBudget((current) => Math.min(Number(current), balance));
         }
       } catch {
-        if (active) setUsdcBalance(null);
+        if (active) { setUsdcBalance(null); setUsdcBalanceState("unavailable"); }
       }
     }
     readUsdcBalance();
     return () => {
       active = false;
     };
-  }, [wallet]);
+  }, [wallet, connector, chainId]);
 
   useEffect(() => {
     let active = true;
@@ -1083,11 +1134,23 @@ function App() {
   }
 
   async function saveThesis() {
+    const draftTitle = thesisTitle.trim() || `${selected} / ${asset.name}`;
+    const draftNote = thesisNote.trim() || "Review the signal against NAV freshness, momentum, and portfolio context.";
+    // Never mint a second record for content that is already saved: a
+    // double-click used to create byte-identical theses a minute apart.
+    // The server has the same guard (api/thesis.js); this is the UI half.
+    const draftKey = [selected, draftTitle, draftNote, Number(thesisConviction)].join(" | ");
+    if (thesisWorkspace.some((item) => thesisContentKey(item) === draftKey)) {
+      setNotice("An identical thesis is already saved — no duplicate created.");
+      return;
+    }
+    if (thesisSavingRef.current && Date.now() - thesisSavingRef.current < 10000) return;
+    thesisSavingRef.current = Date.now();
     const next = {
       id: `${selected}-${Date.now()}`,
       symbol: selected,
-      title: thesisTitle.trim() || `${selected} / ${asset.name}`,
-      note: thesisNote.trim() || "Review the signal against NAV freshness, momentum, and portfolio context.",
+      title: draftTitle,
+      note: draftNote,
       conviction: Number(thesisConviction),
       status: "OPEN",
       createdAt: new Date().toISOString(),
@@ -1122,13 +1185,20 @@ function App() {
     // (Blob reads lag writes ~10–25 s). Say so instead of implying it
     // is already visible server-side.
     const savedNote = `${selected} thesis saved ${saved.id?.startsWith("th_") ? "on the server" : "locally"}. It is paper-only and can be reviewed at any time.`;
-    setNotice(savedPayload?.pendingPropagation ? `${savedNote} The server saved this change, but it may take time to appear on refresh.` : savedNote);
+    setNotice(savedPayload?.duplicate
+      ? "An identical thesis is already saved on the server — no duplicate created."
+      : savedPayload?.pendingPropagation ? `${savedNote} The server saved this change, but it may take time to appear on refresh.` : savedNote);
   }
 
   function updateThesisStatus(id, status) {
     const current = thesisWorkspace.find((item) => item.id === id);
-    const next = current ? { ...current, status, updatedAt: new Date().toISOString() } : null;
-    if (!next) return;
+    // Defensive: a status write for the status already held records a
+    // timeline event and a server PUT for no change. (The rapid flips in
+    // the live timeline were real dropdown changes, not this path — they
+    // are faithful history. The duplicate rows that made the timeline look
+    // noisy are hidden by the workspace dedupe instead.)
+    if (!current || current.status === status) return;
+    const next = { ...current, status, updatedAt: new Date().toISOString() };
     setThesisWorkspace((items) => items.map((item) => item.id === id ? next : item));
     persistThesis(next).then((result) => {
       if (result?.status === 410) setNotice(`This ${next.symbol} thesis was created before edit tokens and is read-only on the server. Changes are saved locally. Duplicate it as a new thesis to edit it.`);
@@ -1264,7 +1334,7 @@ function App() {
     return thesisNavOutcome(item, marketAssets[item.symbol], marketClock);
   }
 
-  const thesisAlerts = thesisWorkspace.flatMap((item) => {
+  const thesisAlerts = visibleThesisWorkspace.flatMap((item) => {
     const outcome = thesisOutcome(item);
     const followUp = followUps[item.id];
     const alerts = [];
@@ -1324,10 +1394,10 @@ function App() {
       portfolioMetrics, portfolio, removePosition, portfolioPlan, largestMove, rebalanceRows,
       portfolioAgentLoading, portfolioAgentError, runPortfolioAgent,
       applyPortfolioPlan, undoPortfolioApply, applyingPlan, agentApplied, agentMorphing, bookFlash, portfolioUndo,
-      budget, setBudget, budgetMode, setBudgetMode, usdcBalance, chooseBudget, allocation,
+      budget, setBudget, budgetMode, setBudgetMode, usdcBalance, usdcBalanceState, chooseBudget, allocation,
       isSimulating, runSimulation, proveOnchain, isSending, txHash, notice, wallet,
       thesisTitle, setThesisTitle, thesisNote, setThesisNote, thesisConviction, setThesisConviction, saveThesis,
-      thesisWorkspace, thesisOutcome, followUps, followUpLoading, runFollowUp, reviewThesis, shareThesis,
+      thesisWorkspace: visibleThesisWorkspace, thesisOutcome, followUps, followUpLoading, runFollowUp, reviewThesis, shareThesis,
       duplicateThesis, updateThesisStatus, editTokenFor, shareLink,
       thesisAlerts, dismissAlert, timelineItems, thesisHistory, historyLoading, historyError,
       registry: REGISTRY_ADDRESS, displayProofChange,

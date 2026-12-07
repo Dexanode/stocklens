@@ -365,7 +365,7 @@ function Dashboard({ ui, item, go, chartIntro, navFlash, Icon }) {
         <motion.section className="card m-only m-markets" initial="hidden" animate="show" variants={item}>
           <div className="card-h"><h2>All markets</h2><span className="sub num">{ui.filteredMarketAssets.length} B20</span></div>
           <div className="asset-list">
-            {ui.filteredMarketAssets.map(([symbol, row]) => <AssetButton key={symbol} symbol={symbol} item={row} ui={ui} Icon={Icon} />)}
+            {ui.filteredMarketAssets.length === 0 ? <WatchlistEmpty ui={ui} /> : ui.filteredMarketAssets.map(([symbol, row]) => <AssetButton key={symbol} symbol={symbol} item={row} ui={ui} Icon={Icon} />)}
           </div>
         </motion.section>
       </div>
@@ -425,6 +425,39 @@ function rangeRows(history, range) {
   return (Array.isArray(history) ? history : []).filter((row) => Number(row.timestamp) >= cutoff && Number(row.price) > 0);
 }
 
+function WatchlistEmpty({ ui }) {
+  const searching = ui.marketSearch.trim();
+  return (
+    <div className="wl-empty" role="status">
+      <strong>
+        {searching
+          ? `No assets match “${ui.marketSearch.trim()}”.`
+          : ui.marketFilter === "trending"
+            ? "No assets are moving right now."
+            : ui.marketFilter === "nav"
+              ? "No assets have a fresh NAV reference right now."
+              : "No assets to show."}
+      </strong>
+      <span>
+        {searching
+          ? "Try a different ticker or name, or clear the search to see the full universe."
+          : ui.marketFilter === "trending"
+            ? "The Moving filter lists assets with a 24h move of at least 1% or a data-availability score of 75 or higher. Clear the filter to see the full universe."
+            : ui.marketFilter === "nav"
+              ? "The NAV fresh filter lists assets whose NAV source updated within the last hour. Clear the filter to see the full universe."
+              : "Try a different filter."}
+      </span>
+      <button
+        type="button"
+        className="btn ghost"
+        onClick={() => { ui.setMarketFilter("all"); ui.setMarketSearch(""); }}
+      >
+        Show all assets
+      </button>
+    </div>
+  );
+}
+
 function Watchlist({ ui, Icon }) {
   const filters = [["all", "All"], ["nav", "NAV fresh"], ["trending", "Moving"]];
   useEffect(() => {
@@ -456,7 +489,7 @@ function Watchlist({ ui, Icon }) {
         </select>
       </div>
       <div className="asset-list">
-        {ui.filteredMarketAssets.map(([symbol, row]) => <AssetButton key={symbol} symbol={symbol} item={row} ui={ui} Icon={Icon} layout />)}
+{ui.filteredMarketAssets.length === 0 ? <WatchlistEmpty ui={ui} /> : ui.filteredMarketAssets.map(([symbol, row]) => <AssetButton key={symbol} symbol={symbol} item={row} ui={ui} Icon={Icon} layout />)}
       </div>
       <div className="wl-foot">
         <span>{ui.dataMode === "MARKET UPDATE FAILED" || ui.dataMode === "NAV UNAVAILABLE" ? "Market refresh unavailable" : "Refreshes every minute while open"}</span>
@@ -733,7 +766,7 @@ function AgentScreen({ ui, item, go, Icon }) {
           <motion.section className="card rebalance-card" initial="hidden" animate="show" variants={item}>
             <div className="card-h"><div><h2>Rebalance preview</h2><div className="sub">{ui.portfolioPlan ? `${adds} adds · ${reduces} reduces · ${ui.formatUSD(moved)} moved` : "No plan yet"}</div></div></div>
             <p className="lede" style={{ padding: "0 20px" }}>{ui.portfolioPlan?.summary || "The agent proposes weights from the assets that have a usable NAV. It does not place orders."}</p>
-            {ui.portfolioPlan?.source && <p className="model-line" style={{ padding: "0 20px" }}>Source {ui.portfolioPlan.source}{ui.portfolioPlan.fallback ? ` · fallback ${ui.portfolioPlan.fallbackReason || "unavailable"}` : ""}</p>}
+            {ui.portfolioPlan?.source && <p className="model-line" style={{ padding: "0 20px" }}>Source {ui.portfolioPlan.source}{ui.portfolioPlan.fallback ? " · deterministic fallback while the AI is unavailable" : ""}</p>}
             <div className="apply-box">
               {ui.portfolioAgentLoading && <ThinkingStatus>Preparing portfolio plan…</ThinkingStatus>}
               {!ui.portfolioPlan && <button className="btn base lg" type="button" style={{ width: "100%" }} onClick={ui.runPortfolioAgent} disabled={ui.portfolioAgentLoading}>{ui.portfolioAgentLoading ? "Thinking…" : "Run portfolio agent"} <span>→</span></button>}
@@ -788,7 +821,8 @@ function PaperScreen({ ui, item, Icon, Wallet }) {
           {asset.contractAddress && <a className="token-contract mono" href={`https://basescan.org/token/${asset.contractAddress}`} target="_blank" rel="noreferrer">{shortAddr(asset.contractAddress)}</a>}
         </div>
         <div className="budget-header"><span>Paper budget</span><output className="num">{ui.formatUSD(ui.budget)}</output></div>
-        <div className="balance-line"><span>Available balance</span><b>{ui.usdcBalance === null ? "Connect a wallet to read USDC" : `${ui.usdcBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })} USDC`}</b></div>
+        <div className="balance-line"><span>Available balance</span><b>{ui.usdcBalance === null ? (!ui.wallet ? "Connect a wallet to read USDC" : ui.usdcBalanceState === "unavailable" ? "USDC balance unavailable" : "Reading USDC balance…") : `${ui.usdcBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })} USDC`}</b></div>
+        {ui.wallet && ui.wallet !== "preview" && ui.usdcBalance === null && ui.usdcBalanceState === "unavailable" && <p className="sim-note">Wallet {ui.wallet.slice(0, 6)}…{ui.wallet.slice(-4)} is connected, but its USDC balance could not be read — check the wallet network or reconnect. The 25% / 50% / 100% presets need a readable balance; manual amounts still work.</p>}
         <div className="budget-presets">
           {[25, 50, 100].map((percent) => <button key={percent} type="button" className={ui.budgetMode === `${percent}%` ? "active" : ""} disabled={!ui.usdcBalance} onClick={() => ui.chooseBudget(percent)}>{percent}%</button>)}
           <button type="button" className={ui.budgetMode === "manual" ? "active" : ""} onClick={() => ui.setBudgetMode("manual")}>Manual</button>
@@ -914,20 +948,24 @@ function ThesisScreen({ ui, item }) {
         <div className="card-h"><h2>Onchain record</h2><a href={`https://sepolia.basescan.org/address/${ui.registry}#readContract`} target="_blank" rel="noreferrer">Open contract</a></div>
         <p className="lede" style={{ padding: "0 20px" }}>Recent research proofs are read from Base Sepolia. Recorded scores use a legacy heuristic and are not validated asset-risk ratings.</p>
         {ui.historyLoading ? <p className="lede" style={{ padding: 20 }}>Reading Base Sepolia…</p> : ui.historyError ? <p className="lede" style={{ padding: 20 }}>{ui.historyError}</p> : ui.thesisHistory.length === 0 ? <p className="lede" style={{ padding: 20 }}>No thesis recorded yet.</p> : (
-          <div className="history-list">
-            {(showAllHistory ? ui.thesisHistory : ui.thesisHistory.slice(0, 3)).map((row) => (
-              <a key={row.id} className="history-row" href={`https://sepolia.basescan.org/address/${ui.registry}#events`} target="_blank" rel="noreferrer">
-                <span className="history-id">#{row.id}</span>
-                <span className="history-symbol"><b>{row.symbol}</b><small>{new Date(row.timestamp).toLocaleString("en-US", { day: "2-digit", month: "short", year: "numeric" })}</small></span>
-                <span><small>Price</small><b className="num">{ui.formatUSD(row.price)}</b></span>
-                <span><small>Change</small><b className={row.change === null || row.change === 0 ? "neutral-change" : row.change > 0 ? "up" : "down"}>{ui.displayProofChange(row.change)}</b></span>
-                <span><small>Recorded score</small><b>{row.score}/100</b></span>
-                <span className="history-wallet"><small>Researcher</small><b className="mono">{shortAddr(row.researcher)}</b></span>
-              </a>
-            ))}
-            {ui.thesisHistory.length > 3 && <button className="btn ghost history-toggle" type="button" aria-expanded={showAllHistory} onClick={() => setShowAllHistory((shown) => !shown)}>{showAllHistory ? "Show fewer records" : `Show all ${ui.thesisHistory.length} loaded records`}</button>}
-          </div>
+          <div className="book-scroll"><table className="book-table history-table">
+            <thead><tr><th>Record</th><th>Asset</th><th>Date</th><th>Price</th><th>Change</th><th>Recorded score</th><th>Researcher</th></tr></thead>
+            <tbody>
+              {(showAllHistory ? ui.thesisHistory : ui.thesisHistory.slice(0, 3)).map((row) => (
+                <tr key={row.id}>
+                  <td className="num"><a className="mono" href={`https://sepolia.basescan.org/address/${ui.registry}#events`} target="_blank" rel="noreferrer">#{row.id}</a></td>
+                  <td><b>{row.symbol}</b></td>
+                  <td className="num">{new Date(row.timestamp).toLocaleString("en-US", { day: "2-digit", month: "short", year: "numeric" })}</td>
+                  <td className="num">{ui.formatUSD(row.price)}</td>
+                  <td className={row.change === null || row.change === 0 ? "neutral-change" : row.change > 0 ? "up" : "down"}>{ui.displayProofChange(row.change)}</td>
+                  <td className="num">{row.score}/100</td>
+                  <td className="mono">{shortAddr(row.researcher)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
         )}
+        {ui.thesisHistory.length > 3 && !ui.historyLoading && !ui.historyError && <button className="btn ghost history-toggle" type="button" aria-expanded={showAllHistory} onClick={() => setShowAllHistory((shown) => !shown)}>{showAllHistory ? "Show fewer records" : `Show all ${ui.thesisHistory.length} loaded records`}</button>}
       </motion.section>
     </div>
   );

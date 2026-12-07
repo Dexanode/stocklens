@@ -33,6 +33,44 @@ function fallbackPlan(universe, holdings, reason, detail = {}) {
   }
 }
 
+// Model weights that are structurally sound but do not sum to exactly 100
+// used to be rejected wholesale as `invalid_allocation`, so a mostly-valid
+// plan fell back to the deterministic allocation on most runs. The live
+// failure was exactly this: the upstream call succeeds, but the model's
+// weights come back rounded (99/101) or fractional (8.5), and the strict
+// total === 100 check throws the whole plan away. Rescale near-misses to
+// exactly 100 with largest remainder instead. Anything else — unknown or
+// missing symbols, out-of-range weights, a total far from 100, or a weight
+// on an asset without a usable NAV — is still rejected as invalid.
+function normalizeAllocations(allocations, symbols, unavailable) {
+  if (!Array.isArray(allocations) || allocations.length !== symbols.size) return null
+  const seen = new Set()
+  const rounded = []
+  for (const item of allocations) {
+    // Keep the downstream shape: { symbol, targetPercent, reason }.
+    const targetPercent = Math.round(Number(item?.targetPercent))
+    if (!symbols.has(item?.symbol) || seen.has(item.symbol)) return null
+    if (!Number.isFinite(targetPercent) || targetPercent < 0 || targetPercent > 100) return null
+    if (targetPercent > 0 && unavailable.has(item.symbol)) return null
+    seen.add(item.symbol)
+    rounded.push({ symbol: item.symbol, targetPercent, reason: item?.reason })
+  }
+  const total = rounded.reduce((sum, item) => sum + item.targetPercent, 0)
+  if (total < 95 || total > 105) return null
+  if (total === 100) return rounded
+  console.warn('Portfolio Agent renormalized model weights', { fromTotal: total })
+  const scaled = rounded.map((item) => ({ ...item, exact: (item.targetPercent / total) * 100 }))
+  const floored = scaled.map((item) => ({ ...item, targetPercent: Math.floor(item.exact) }))
+  let remainder = 100 - floored.reduce((sum, item) => sum + item.targetPercent, 0)
+  floored
+    .map((item, index) => ({ item, frac: scaled[index].exact - Math.floor(scaled[index].exact) }))
+    .sort((left, right) => right.frac - left.frac)
+    .forEach(({ item }) => { if (remainder > 0) { item.targetPercent += 1; remainder -= 1 } })
+  // Drop the internal `exact` helper before returning: downstream spreads
+  // these rows into the API response.
+  return floored.map(({ symbol, targetPercent, reason }) => ({ symbol, targetPercent, reason }))
+}
+
 function historyStats(rows = []) {
   const prices = rows.map((row) => Number(row?.price)).filter((value) => Number.isFinite(value) && value > 0)
   // Collection times are irregular and historical source timestamps are absent.
@@ -151,22 +189,18 @@ export default async function handler(request, response) {
     const content = payload.choices?.[0]?.message?.content
     const result = parseModelJson(content)
     const symbols = new Set(compactUniverse.map((asset) => asset.symbol))
-    const allocations = Array.isArray(result?.allocations) ? result.allocations : []
-    const seen = new Set()
+    const rawAllocations = Array.isArray(result?.allocations) ? result.allocations : []
     const unavailable = new Set(compactUniverse.filter((asset) => asset.price === '—' || asset.dataQuality?.nav === false).map((asset) => asset.symbol))
-    let total = 0
-    const validWeights = allocations.every((item) => {
-      const weight = item?.targetPercent
-      if (!symbols.has(item?.symbol) || seen.has(item.symbol) || !Number.isInteger(weight) || weight < 0 || weight > 100) return false
-      seen.add(item.symbol)
-      total += weight
-      return weight === 0 || !unavailable.has(item.symbol)
-    })
-    if (!result?.summary || !Array.isArray(result?.actions) || !validWeights || allocations.length !== compactUniverse.length || total !== 100) {
+    // Near-miss totals (rounding slips, fractional weights) are rescaled to
+    // exactly 100 by normalizeAllocations; only structurally invalid output
+    // still falls back.
+    const allocations = normalizeAllocations(rawAllocations, symbols, unavailable)
+    if (!result?.summary || !Array.isArray(result?.actions) || !allocations) {
+      const rawTotal = rawAllocations.reduce((sum, item) => sum + (Number.isFinite(Number(item?.targetPercent)) ? Number(item.targetPercent) : 0), 0)
       return response.status(200).json({ ...fallbackPlan(compactUniverse, compactHoldings, 'invalid_allocation', {
-        expectedCount: compactUniverse.length, receivedCount: allocations.length,
-        total: Number.isFinite(total) ? total : null,
-        unknownSymbols: allocations.filter((item) => !symbols.has(item?.symbol)).length,
+        expectedCount: compactUniverse.length, receivedCount: rawAllocations.length,
+        total: Number.isFinite(rawTotal) ? Math.round(rawTotal * 100) / 100 : null,
+        unknownSymbols: rawAllocations.filter((item) => !symbols.has(item?.symbol)).length,
         missingSummary: !result?.summary, missingActions: !Array.isArray(result?.actions),
         finishReason: typeof payload.choices?.[0]?.finish_reason === 'string' ? payload.choices[0].finish_reason.slice(0, 32) : null,
       }), inputContext })

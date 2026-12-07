@@ -181,6 +181,23 @@ export default async function handler(request, response) {
       const editToken = crypto.randomUUID()
       const next = { ...sanitize(input, id), editToken }
       if (!hasContent(next)) return response.status(400).json({ error: 'Thesis requires at least a symbol, title, or note.' })
+      // Duplicate guard: an identical thesis (same symbol, title, note,
+      // conviction) is already stored — return it instead of minting a
+      // second record. Double-saves and retries used to create
+      // byte-identical duplicates; the UI guards too, this is defence in
+      // depth. No write happens here, so no edit token is issued.
+      let existing = null
+      try {
+        existing = (await readTheses(token)).find((item) => item.symbol === next.symbol && item.title === next.title && item.note === next.note && Number(item.conviction) === Number(next.conviction))
+      } catch (error) {
+        const handled = storeErrorResponse(response, error)
+        if (handled) return handled
+        throw error
+      }
+      if (existing) {
+        response.setHeader('Cache-Control', 'no-store')
+        return response.status(200).json({ persistent: true, thesis: publicThesis(existing), duplicate: true, verified: true, pendingPropagation: false })
+      }
       // Rev 7: put() succeeding IS the write (rev 6's verify-as-gate
       // returned false 503s for writes that had landed, because Blob
       // reads lag writes by ~10–25 s). The response carries the record

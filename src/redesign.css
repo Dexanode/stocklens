@@ -628,6 +628,19 @@ longest company names fit without truncating (see the asset-row grid). */
   padding-left: 16px;
   border-left: 1px solid var(--line);
 }
+/* Watchlist empty state (e.g. the Moving filter matches nothing): explain
+   why the list is empty and offer one action back to the full universe,
+   instead of leaving a blank list under "0 assets". */
+.wl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 20px 16px 24px;
+}
+.wl-empty strong { font-size: 15px; font-weight: 600; }
+.wl-empty span { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.wl-empty .btn { margin-top: 4px; }
 
 .hero { display: flex; flex-direction: column; padding: 22px 24px 0; container-type: inline-size; }
 .hero-top, .asset-id, .price-row, .navline, .chartbar { display: flex; align-items: center; }
@@ -1333,6 +1346,17 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 }
 
 /* Theses, activity and onchain history use the same theme as the terminal. */
+/* Theses grids size each card to its own content: the default stretch made
+   the short composer and Alerts cards fill the row height, leaving a dead
+   black void inside them below the form / the one-line empty state. */
+.sl-app .theses-screen .lower { align-items: start; }
+/* Onchain record is a real table now (one header row, not per-row labels):
+   keep the Asset column left-aligned like the book table's first column. */
+.sl-app .theses-screen .history-table th:nth-child(2),
+.sl-app .theses-screen .history-table td:nth-child(2) { text-align: left; }
+.sl-app .theses-screen .history-table .up { color: var(--up) !important; }
+.sl-app .theses-screen .history-table .down { color: var(--down) !important; }
+.sl-app .theses-screen .history-table .neutral-change { color: var(--muted) !important; }
 .sl-app .theses-screen .workspace-item,
 .sl-app .theses-screen .timeline-row,
 .sl-app .theses-screen .alert-row,
