@@ -2,6 +2,7 @@ import { modelProvider } from '../src/model-provider.js'
 import { isBlockedCountry } from './lib/geo.js'
 import { checkRateLimit } from './lib/rate-limit.js'
 import { dataQualityScore } from '../src/data-quality.js'
+import { portfolioInputContext } from '../src/portfolio-context.js'
 
 // Best-effort per-IP limit (in-memory, per serverless instance — see
 // api/lib/rate-limit.js). 10 req/min/IP: the Portfolio Agent is a heavy
@@ -67,6 +68,7 @@ export default async function handler(request, response) {
 
   let safeUniverse = []
   let safeHoldings = []
+  let inputContext = null
   let stage = 'input'
   try {
     const input = typeof request.body === 'string' ? JSON.parse(request.body) : request.body
@@ -79,11 +81,13 @@ export default async function handler(request, response) {
     // so Vikey tokens stay proportional to the universe size, not its history
     // depth. (This corrects audit note L-10: the payload was already
     // stats-only; the remaining token cut is max_tokens below.)
-    const compactUniverse = universe.map((asset) => ({
+    const capturedAt = Date.now()
+    const histories = universe.map((asset) => Array.isArray(asset.navHistory) ? asset.navHistory.slice(-260) : [])
+    const compactUniverse = universe.map((asset, index) => ({
       symbol: String(asset.symbol || '').slice(0, 24),
       name: String(asset.name || asset.symbol || '').slice(0, 80),
       risk: 'Unknown',
-      score: dataQualityScore(asset),
+      score: dataQualityScore(asset, capturedAt),
       price: String(asset.price || '—').slice(0, 32),
       change: String(asset.change || '—').slice(0, 32),
       volume: String(asset.volume || 'B20 NAV reference').slice(0, 48),
@@ -93,8 +97,9 @@ export default async function handler(request, response) {
       multiplier: Number.isFinite(Number(asset.multiplier)) ? Number(asset.multiplier) : null,
       pausedFeatures: Array.isArray(asset.pausedFeatures) ? asset.pausedFeatures.slice(0, 6) : [],
       dataQuality: asset.dataQuality || {},
-      ...historyStats(Array.isArray(asset.navHistory) ? asset.navHistory.slice(-260) : []),
+      ...historyStats(histories[index]),
     }))
+    inputContext = portfolioInputContext(compactUniverse, histories, capturedAt)
     const compactHoldings = holdings.map((item) => ({
       symbol: String(item.symbol || '').slice(0, 24),
       units: Number.isFinite(Number(item.units)) ? Number(item.units) : 0,
@@ -139,7 +144,7 @@ export default async function handler(request, response) {
       signal: AbortSignal.timeout(25000),
     })
     if (!upstream.ok) {
-      return response.status(200).json(fallbackPlan(compactUniverse, compactHoldings, 'upstream_http_error', { status: upstream.status }))
+      return response.status(200).json({ ...fallbackPlan(compactUniverse, compactHoldings, 'upstream_http_error', { status: upstream.status }), inputContext })
     }
     stage = 'response_parse'
     const payload = await upstream.json()
@@ -158,17 +163,17 @@ export default async function handler(request, response) {
       return weight === 0 || !unavailable.has(item.symbol)
     })
     if (!result?.summary || !Array.isArray(result?.actions) || !validWeights || allocations.length !== compactUniverse.length || total !== 100) {
-      return response.status(200).json(fallbackPlan(compactUniverse, compactHoldings, 'invalid_allocation', {
+      return response.status(200).json({ ...fallbackPlan(compactUniverse, compactHoldings, 'invalid_allocation', {
         expectedCount: compactUniverse.length, receivedCount: allocations.length,
         total: Number.isFinite(total) ? total : null,
         unknownSymbols: allocations.filter((item) => !symbols.has(item?.symbol)).length,
         missingSummary: !result?.summary, missingActions: !Array.isArray(result?.actions),
         finishReason: typeof payload.choices?.[0]?.finish_reason === 'string' ? payload.choices[0].finish_reason.slice(0, 32) : null,
-      }))
+      }), inputContext })
     }
     const prose = [result.summary, result.rebalanceNote, ...(result.actions || []), ...allocations.map(item => item.reason)].join(' ')
-    if (provider.name !== 'Groq' && /volatil(?:ity|e)/i.test(prose)) return response.status(200).json(fallbackPlan(compactUniverse, compactHoldings, 'unsupported_volatility_claim'))
-    if (/(?:low(?:er)?|high(?:er)?|moderate|elevated|safe)\s*[- ]?\s*risk|risk\s*(?:is|:|of)?\s*(?:low(?:er)?|high(?:er)?|moderate|elevated)/i.test(prose)) return response.status(200).json(fallbackPlan(compactUniverse, compactHoldings, 'unsupported_risk_claim'))
+    if (provider.name !== 'Groq' && /volatil(?:ity|e)/i.test(prose)) return response.status(200).json({ ...fallbackPlan(compactUniverse, compactHoldings, 'unsupported_volatility_claim'), inputContext })
+    if (/(?:low(?:er)?|high(?:er)?|moderate|elevated|safe)\s*[- ]?\s*risk|risk\s*(?:is|:|of)?\s*(?:low(?:er)?|high(?:er)?|moderate|elevated)/i.test(prose)) return response.status(200).json({ ...fallbackPlan(compactUniverse, compactHoldings, 'unsupported_risk_claim'), inputContext })
     const confidenceMap = { low: 35, medium: 60, high: 80 }
     const rawConfidence = Number(result.confidence)
     const modelConfidence = Number.isFinite(rawConfidence) ? Math.round(Math.max(0, Math.min(100, rawConfidence <= 1 ? rawConfidence * 100 : rawConfidence))) : (confidenceMap[String(result.confidence || '').toLowerCase()] || 50)
@@ -191,13 +196,13 @@ export default async function handler(request, response) {
       actions: ['Review the target allocation and data freshness.', 'Apply only to the paper book if the proposed plan suits your research.'],
       rebalanceNote: 'The proposed weights are model-generated; data availability is not an asset-risk rating.',
     } : {}
-    response.status(200).json({ ...result, ...safeCopy, allocations: groundedAllocations, confidence, source: `${provider.name} Portfolio Agent`, paperOnly: true, fallback: false })
+    response.status(200).json({ ...result, ...safeCopy, allocations: groundedAllocations, confidence, source: `${provider.name} Portfolio Agent`, paperOnly: true, fallback: false, inputContext })
   } catch (error) {
     // If validation never produced a universe (empty/malformed payload), do
     // not answer with an empty 200 "plan" — that bypassed the 400 above
     // (audit M-10).
     if (!safeUniverse.length) return response.status(400).json({ error: 'Portfolio payload requires a B20 asset universe' })
     const reason = error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'upstream_timeout' : stage === 'response_parse' ? 'invalid_model_response' : 'upstream_request_error'
-    response.status(200).json(fallbackPlan(safeUniverse, safeHoldings, reason))
+    response.status(200).json({ ...fallbackPlan(safeUniverse, safeHoldings, reason), inputContext })
   }
 }

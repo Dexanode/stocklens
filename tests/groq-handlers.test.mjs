@@ -18,8 +18,16 @@ test('Groq research source is attributed accurately', async()=>{
   assert.equal(res.body.fallback,false); assert.equal(res.body.source,'Groq Research AI')
 })
 test('Groq portfolio remains validated and paper only', async()=>{
-  const res=await call(portfolio,{universe:[asset],holdings:[]},()=>result({summary:'Example allocation',actions:[],allocations:[{symbol:'TESTc',targetPercent:100,reason:'NAV available'}],confidence:40}))
+  const res=await call(portfolio,{universe:[asset],holdings:[]},()=>result({summary:'Example allocation',actions:[],allocations:[{symbol:'TESTc',targetPercent:100,reason:'NAV available'}],confidence:40,inputContext:{assets:[{price:'fake'}]}}))
   assert.equal(res.body.fallback,false); assert.equal(res.body.source,'Groq Portfolio Agent'); assert.equal(res.body.paperOnly,true)
+  assert.equal(res.body.inputContext.assets[0].price,'$100')
+  assert.equal(res.body.inputContext.assets[0].navStatus,'current')
+})
+test('fallback plan retains the exact inputs it used', async()=>{
+  const res=await call(portfolio,{universe:[asset],holdings:[]},()=>({ok:false,status:503}))
+  assert.equal(res.body.fallback,true)
+  assert.equal(res.body.inputContext.assets[0].symbol,'TESTc')
+  assert.equal(res.body.inputContext.assets[0].price,'$100')
 })
 test('Groq generated prose cannot invent volatility comparisons in plan explanations', async()=>{
   const res=await call(portfolio,{universe:[asset],holdings:[]},()=>result({summary:'Lowest volatility.',rebalanceNote:'Lowest volatility.',regime:'Opportunistic',actions:['Lowest volatility.'],allocations:[{symbol:'TESTc',targetPercent:100,reason:'Lowest volatility.'}],confidence:40}))
