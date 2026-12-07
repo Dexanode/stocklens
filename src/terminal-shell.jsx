@@ -93,12 +93,13 @@ function SidebarIcon({ name }) {
     agent: <><rect x="4" y="7" width="16" height="13" rx="3" /><path d="M12 3v4M8 12h.01M16 12h.01M8 16h8" /></>,
     paper: <><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" /></>,
     theses: <><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h4" /></>,
+    callouts: <><path d="M4 10v4h2l6 4V6l-6 4H4z" /><path d="M15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10" /></>,
   };
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
 function Sidebar({ active, go, collapsed, onToggle }) {
-  const links = [["markets", "Markets"], ["brief", "Research"], ["agent", "Portfolio Agent"], ["paper", "Paper lab"], ["theses", "Theses"]];
+  const links = [["markets", "Markets"], ["brief", "Research"], ["callouts", "Callouts"], ["agent", "Portfolio Agent"], ["paper", "Paper lab"], ["theses", "Theses"]];
   return <aside className="sl-sidebar" aria-label="StockLens navigation">
     <button className="sl-sidebar-brand" type="button" onClick={() => go("markets")} aria-label="StockLens home">
       <img src="/brand-icon-dark.svg?v=animated1" alt="" /><span>StockLens</span>
@@ -187,6 +188,7 @@ function ShellInner({ ui }) {
             <motion.div key={ui.screen} initial="hidden" animate="show" variants={list}>
               {ui.screen === "markets" && <Dashboard ui={ui} item={item} go={go} chartIntro={chartIntro} navFlash={navFlash} Icon={Icon} />}
               {ui.screen === "brief" && <ResearchScreen ui={ui} item={item} go={go} Icon={Icon} />}
+              {ui.screen === "callouts" && <CalloutsScreen ui={ui} item={item} go={go} />}
               {ui.screen === "agent" && <AgentScreen ui={ui} item={item} go={go} Icon={Icon} />}
               {ui.screen === "paper" && <PaperScreen ui={ui} item={item} Icon={Icon} Wallet={Wallet} />}
               {ui.screen === "theses" && <ThesisScreen ui={ui} item={item} Icon={Icon} />}
@@ -417,6 +419,39 @@ function ResearchScreen({ ui, item, go, Icon }) {
             })}
           </div>
         )}
+      </motion.section>
+    </div>
+  );
+}
+
+function CalloutsScreen({ ui, item, go }) {
+  return (
+    <div className="screen-block">
+      <motion.div className="phead" initial="hidden" animate="show" variants={item}>
+        <div>
+          <h1 className="page-title">Callouts <span className="muted">· Public trade calls.</span></h1>
+          <p className="lede">One call, one verdict. Every call carries its entry, target, stop and status — and the track record stays public, win or lose.</p>
+        </div>
+      </motion.div>
+      <motion.section className="card" initial="hidden" animate="show" variants={item}>
+        <div className="card-h"><h2>Coming soon</h2><span className="tag">In the works</span></div>
+        <p className="lede" style={{ padding: "0 20px 8px" }}>Callouts are not live yet. When they open, each call will be a concrete, falsifiable position — not a vibe.</p>
+        <div className="book-scroll">
+          <table className="book-table history-table">
+            <thead><tr><th>Field</th><th>What a callout will carry</th></tr></thead>
+            <tbody>
+              <tr><td>Direction</td><td>Long or Short, with conviction.</td></tr>
+              <tr><td>Entry</td><td>The price the call is made at, timestamped.</td></tr>
+              <tr><td>Target &amp; stop</td><td>Where the call is right, and where it is wrong.</td></tr>
+              <tr><td>Status</td><td>Open, target hit, stopped, or expired — updated, never edited away.</td></tr>
+              <tr><td>Proof</td><td>Linked to its thesis and brief, recorded on Base Sepolia.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="lede" style={{ padding: "14px 20px 4px" }}>Like everything on StockLens, callouts are paper research — no real orders, no custody.</p>
+        <div style={{ padding: "0 20px 18px" }}>
+          <button className="btn ghost" type="button" onClick={() => go("brief")}>Read the research →</button>
+        </div>
       </motion.section>
     </div>
   );
@@ -981,6 +1016,7 @@ function BottomNav({ active, go }) {
     <nav className="mobile-nav sl-bnav" aria-label="Sections">
       <button type="button" className={active === "markets" ? "on" : ""} onClick={() => go("markets")}>Markets</button>
       <button type="button" className={active === "brief" ? "on" : ""} onClick={() => go("brief")}>Research</button>
+      <button type="button" className={active === "callouts" ? "on" : ""} onClick={() => go("callouts")}>Callouts</button>
       <button type="button" className={active === "agent" ? "on" : ""} onClick={() => go("agent")} aria-label="Portfolio Agent"><span className="fab"><BrandMark size={26} /></span>Agent</button>
       <button type="button" className={active === "paper" ? "on" : ""} onClick={() => go("paper")}>Paper</button>
       <button type="button" className={active === "theses" ? "on" : ""} onClick={() => go("theses")}>Theses</button>
