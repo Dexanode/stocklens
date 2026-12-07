@@ -1446,5 +1446,21 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 .chart-timing { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .chart-timing strong { color: var(--ink-2); font-weight: 600; }
 .chart-timing p { flex-basis: 100%; margin: 0; }
+.agent-context { margin: 16px 20px 20px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink-2); }
+.agent-context-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.agent-context-heading h3 { margin: 0; font-size: 15px; }
+.agent-context-heading span, .agent-context p, .agent-context-note { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.agent-context p { margin: 8px 0; }
+.agent-context-note { margin: 16px 20px; }
+.agent-context-list { margin-top: 12px; border-top: 1px solid var(--line); }
+.agent-context-asset { border-bottom: 1px solid var(--line); }
+.agent-context-asset summary { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 10px 0; cursor: pointer; font-size: 13px; }
+.agent-context-asset summary::before { content: "+"; color: var(--muted); }
+.agent-context-asset[open] summary::before { content: "−"; }
+.agent-context-asset summary span:last-child { margin-left: auto; color: var(--muted); }
+.agent-context-asset dl { display: grid; gap: 6px; margin: 0 0 12px; font-size: 12px; line-height: 1.5; }
+.agent-context-asset dl div { display: grid; grid-template-columns: minmax(100px, 145px) minmax(0, 1fr); gap: 8px; }
+.agent-context-asset dt { color: var(--muted); }
+.agent-context-asset dd { margin: 0; overflow-wrap: anywhere; }
 .price-row .chg { height: auto; min-height: 30px; max-width: 190px; line-height: 1.25; padding: 6px 11px; }
 @media (max-width: 620px) { .market-context { margin-top: 12px; padding: 10px 12px; } .price-row { flex-wrap: wrap; } }

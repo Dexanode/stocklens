@@ -551,6 +551,39 @@ function AgentEntry({ ui, go }) {
   );
 }
 
+function contextDate(value) {
+  const timestamp = Date.parse(value || "");
+  return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : null;
+}
+
+function AgentDataContext({ plan }) {
+  const context = plan?.inputContext;
+  if (!context || !Array.isArray(context.assets)) return <p className="agent-context-note">Input context unavailable for this plan. Run the agent again to capture it.</p>;
+  const targets = new Map((plan.allocations || []).map((item) => [item.symbol, item.targetPercent]));
+  const captured = contextDate(context.capturedAt);
+  return <section className="agent-context" aria-label="Data used for this plan">
+    <div className="agent-context-heading"><h3>Data used for this plan</h3><span>{captured ? `Captured ${captured} (your local time)` : "Capture time unavailable"}</span></div>
+    <p>{plan.fallback ? "Fallback uses NAV availability and the data-availability score. The snapshot coverage below is extra context." : "The model received the NAV, source time, data-availability score and snapshot count. This is input context, not a verified explanation of each weight."}</p>
+    <p>Snapshot dates are collection times, not source update times. Historical source timestamps and reliable volatility are unavailable.</p>
+    <div className="agent-context-list">{context.assets.map((asset) => {
+      const updated = contextDate(asset.navUpdatedAt);
+      const start = contextDate(asset.snapshotStart);
+      const end = contextDate(asset.snapshotEnd);
+      const status = { current: "Fresh", delayed: "Delayed", unknown: "Time unknown", unavailable: "Unavailable" }[asset.navStatus] || "Unavailable";
+      return <details className="agent-context-asset" key={asset.symbol}>
+        <summary><strong>{asset.symbol}</strong><span>{targets.has(asset.symbol) ? `${targets.get(asset.symbol)}% target` : "Target unavailable"}</span><span>NAV {status}</span></summary>
+        <dl>
+          <div><dt>Reference NAV</dt><dd>{asset.navStatus === "unavailable" ? "Unavailable" : asset.price}</dd></div>
+          <div><dt>Source updated</dt><dd>{updated ? `${updated}${asset.navStatus === "unknown" ? " (unverified)" : ""}` : "Unavailable"}</dd></div>
+          <div><dt>Data availability</dt><dd>{asset.score}/100 · not asset risk</dd></div>
+          <div><dt>Snapshots supplied</dt><dd>{asset.snapshotCount}</dd></div>
+          <div><dt>Collection coverage</dt><dd>{start && end ? `${start} – ${end}${asset.datedSnapshotCount !== asset.snapshotCount ? ` (${asset.datedSnapshotCount} dated)` : ""}` : "Unavailable"}</dd></div>
+        </dl>
+      </details>;
+    })}</div>
+  </section>;
+}
+
 function AgentScreen({ ui, item, go, Icon }) {
   const rows = [...ui.rebalanceRows].sort((left, right) => Math.max(right.currentPercent, right.targetPercent) - Math.max(left.currentPercent, left.targetPercent));
   const trades = [...ui.rebalanceRows].filter((row) => row.action !== "HOLD").sort((left, right) => Math.abs(right.deltaValue) - Math.abs(left.deltaValue));
@@ -601,6 +634,7 @@ function AgentScreen({ ui, item, go, Icon }) {
                 ))}
               </div>
             )}
+            {ui.portfolioPlan && <AgentDataContext plan={ui.portfolioPlan} />}
           </motion.section>
           <motion.section className="card" initial="hidden" animate="show" variants={item}>
             <div className="card-h">
