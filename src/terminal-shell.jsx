@@ -642,7 +642,10 @@ function AgentScreen({ ui, item, go, Icon }) {
   // track and read as "not rendering". Scale every bar to the largest
   // allocation in this table instead, so bars stay proportional to each
   // other and comparable at a glance. Exact percentages stay in the
-  // Now / Target columns, and the target mark uses the same scale.
+  // Now / Target columns, and the target mark uses the same scale. The
+  // target bar is a thinner stripe centred on the full-height current bar:
+  // at full height the lavender target exactly covered the grey current
+  // bar, so Current vs Target could not be read from the track.
   const allocScale = Math.max(1, ...rows.map((row) => Math.max(Number(row.currentPercent) || 0, Number(row.targetPercent) || 0)));
   const allocWidth = (value) => `${(Math.max(0, Number(value) || 0) / allocScale) * 100}%`;
   const previous = new Map((ui.portfolioUndo || []).map((row) => [row.symbol, Number(row.notional)]));
@@ -678,7 +681,7 @@ function AgentScreen({ ui, item, go, Icon }) {
                     <span className="a"><Icon symbol={row.symbol} />{row.symbol}</span>
                     <div className="track" aria-hidden="true" title={`Current ${row.currentPercent.toFixed(0)}% · Target ${row.targetPercent}%`}>
                       <span className="cur" style={{ width: allocWidth(row.currentPercent) }} />
-                      <motion.span className="rebalance-bar bar" initial={false} animate={{ width: allocWidth(showTarget ? Number(row.targetPercent) : row.currentPercent) }} transition={{ duration: 0.9, ease: easeOut, delay: showTarget ? index * 0.04 : 0 }} />
+                      <motion.span className="rebalance-bar bar tgt" initial={false} animate={{ width: allocWidth(showTarget ? Number(row.targetPercent) : row.currentPercent) }} transition={{ duration: 0.9, ease: easeOut, delay: showTarget ? index * 0.04 : 0 }} />
                       <span className="ghost" style={{ left: `calc(${allocWidth(row.targetPercent)} - 1px)` }} />
                     </div>
                     <span className="n num muted">{row.currentPercent.toFixed(0)}%</span>

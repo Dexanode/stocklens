@@ -528,7 +528,7 @@ html[data-theme="dark"] .sl-app .chart-modes button.active {
 .sl-app .asset-row {
   position: relative;
   display: grid !important;
-  grid-template-columns: 34px minmax(0, 1fr) 54px 80px !important;
+  grid-template-columns: 34px minmax(0, 1fr) 44px 74px !important;
   gap: 8px !important;
   align-items: center;
   width: 100%;
@@ -570,11 +570,13 @@ html[data-theme="dark"] .wl-active { box-shadow: inset 0 0 0 1px #5c4d86; }
   min-width: 0 !important;
   max-width: 100%;
 }
-/* Company names wrap to a second line instead of truncating after a few
-characters; the full name is also available as a hover tooltip (title). */
+/* Company names wrap instead of truncating: three lines cover the longest
+name in the universe plus its freshness suffix ("Space Exploration
+Technologies Corp." / "Microsoft Corporation · Delayed") at desktop width.
+The full name is also available as a hover tooltip (title). */
 .sl-app .asset-row .asset-name small {
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden !important;
   white-space: normal !important;
@@ -607,6 +609,9 @@ characters; the full name is also available as a hover tooltip (title). */
 .sl-app .asset-price small.flat { color: var(--muted) !important; }
 .sl-app .row-arrow, .sl-app .market-badge { display: none !important; }
 .spark { width: 54px; height: 21px; color: var(--muted); }
+/* Narrower spark in watchlist rows: buys the name column ~10px so the
+longest company names fit without truncating (see the asset-row grid). */
+.sl-app .asset-row .spark { width: 44px; height: 17px; }
 .spark.up { color: var(--up); }
 .spark.down { color: var(--down); }
 .wl-foot {
@@ -878,6 +883,12 @@ html[data-theme="dark"] .proof-new { background: #241f36; border-color: #3d3560;
 .track .cur { background: #cfcfc8; }
 html[data-theme="dark"] .track .cur { background: #5c5c56; }
 .track .bar { background: var(--lav); }
+/* The target bar is a thinner stripe centred on the full-height current
+bar: with both bars at full height the lavender target exactly covered the
+grey current bar, so Current vs Target could not be read from the track.
+The stripe keeps the legend encoding (grey = Current, lavender = Target)
+legible where the two overlap. */
+.track .bar.tgt { top: 4px; bottom: 4px; }
 .track .ghost { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 2px; background: var(--ink); }
 .is-after .track .cur { opacity: 0.45; }
 .arow .n { text-align: right; font-size: 15px; }
