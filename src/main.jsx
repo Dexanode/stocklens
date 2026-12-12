@@ -230,7 +230,7 @@ function SharedThesisPage({ thesis, marketAssets, marketClock, onExit, onAdd }) 
         </div>
         <div className="shared-thesis-proof"><span>DATA CONTEXT</span><b>B20 NAV / BASE MAINNET 8453</b><b>PAPER REGISTRY / BASE SEPOLIA 84532</b><small>Shared snapshot. Recorded scores may use older methods and are not an asset-risk rating. This page does not execute trades, custody funds, or provide financial advice.</small></div>
         <div className="shared-thesis-actions"><button type="button" onClick={copyLink}>COPY LINK ↗</button><button type="button" onClick={onAdd}>ADD TO ACTIVE RESEARCH</button><button type="button" onClick={onExit}>OPEN STOCKLENS TERMINAL ↗</button><span role="status">{copyStatus}</span></div>
-        <p>Adding a shared thesis saves it in this browser. Server editing requires the original edit token; otherwise use Duplicate to create an editable copy.</p>
+        <p>Adding a shared thesis saves it in this browser. Server editing requires the original edit token.</p>
       </main>
     </div>
   );
