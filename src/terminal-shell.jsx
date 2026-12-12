@@ -815,7 +815,7 @@ function AgentScreen({ ui, item, go, Icon }) {
           <motion.section className="card rebalance-card" initial="hidden" animate="show" variants={item}>
             <div className="card-h"><div><h2>Rebalance preview</h2><div className="sub">{ui.portfolioPlan ? `${adds} adds · ${reduces} reduces · ${ui.formatUSD(moved)} moved` : "No plan yet"}</div></div></div>
             <p className="lede" style={{ padding: "0 20px" }}>{ui.portfolioPlan?.summary || "The agent proposes weights from the assets that have a usable NAV. It does not place orders."}</p>
-            {ui.portfolioPlan?.source && <p className="model-line" style={{ padding: "0 20px" }}>Source {ui.portfolioPlan.source}{ui.portfolioPlan.fallback ? " · deterministic fallback while the AI is unavailable" : ""}</p>}
+            {ui.portfolioPlan?.fallback && <p className="model-line" style={{ padding: "0 20px" }}>Deterministic fallback while the AI is unavailable</p>}
             <div className="apply-box">
               {ui.portfolioAgentLoading && <ThinkingStatus>Preparing portfolio plan…</ThinkingStatus>}
               {!ui.portfolioPlan && <button className="btn base lg" type="button" style={{ width: "100%" }} onClick={ui.runPortfolioAgent} disabled={ui.portfolioAgentLoading}>{ui.portfolioAgentLoading ? "Thinking…" : "Run portfolio agent"} <span>→</span></button>}
