@@ -708,6 +708,8 @@ html[data-theme="dark"] .navtick.flash { color: #171717; }
 .chart-x span:nth-child(2) { text-align: center; }
 .chart-x span:nth-child(3) { text-align: right; }
 .chart-inspector { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding-top: 8px; color: var(--muted); font-size: 13px; }
+.chart-gap-note { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.chart-gap-note span { color: var(--ink-2); margin-right: 5px; }
 .chart-inspector input { flex: 1 1 120px; min-width: 80px; accent-color: var(--lav); }
 .chart-inspector output { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .end-dot {
