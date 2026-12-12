@@ -634,6 +634,7 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
           </div>
         </div>
       </div>
+      {ui.chartSeries.gapCount > 0 && ui.chartType !== "candles" && <p className="chart-gap-note"><span aria-hidden="true">┄┄</span> Dashed line: no snapshots for over 24 hours. The path between points is unknown.</p>}
       <div className="chart-slot">
         <AnimatePresence initial={false} mode="wait">
           <motion.div key={`${ui.selected}-${ui.chartType}-${ui.range}-${ui.chartPoints || ui.chartCandles.length}`} className="chart-layer" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.28 } }}>
@@ -645,7 +646,7 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
         <span><strong>Last snapshot in {ui.range}:</strong> {ui.chartHistoryMeta.latest}</span>
         <span><strong>Coverage:</strong> {ui.chartHistoryMeta.period || "Awaiting observations"}</span>
         <span><strong>Current NAV:</strong> {marketStatus.time}</span>
-        {ui.chartSeries.gapCount > 0 && <span><strong>Data gaps:</strong> {ui.chartSeries.gapCount} gap{ui.chartSeries.gapCount === 1 ? "" : "s"} over 24 hours are not connected.</span>}
+        {ui.chartSeries.gapCount > 0 && <span><strong>Data gaps:</strong> {ui.chartSeries.gapCount} gap{ui.chartSeries.gapCount === 1 ? "" : "s"} over 24 hours; no snapshots were recorded in these periods.</span>}
         {ui.chartType === "candles" && <p>Candles summarize collected snapshots, not full market OHLC data.</p>}
         <p>Chart dates show when StockLens collected NAV references, not when the source updated them. A new snapshot can contain an unchanged or delayed NAV. Historical source update times are not available here.</p>
       </div>

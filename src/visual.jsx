@@ -80,6 +80,7 @@ function lineGeometry(points, segments) {
   const d = groups.map(path).join(" ");
   return {
     d,
+    gaps: groups.slice(1).map((group, index) => [groups[index].at(-1), group[0]]),
     area: groups.filter(group => group.length > 1).map(group => `${path(group)} L${group.at(-1)[0]},90 L${group[0][0]},90 Z`).join(" "),
     singletons: groups.filter(group => group.length === 1).map(group => group[0]),
     end: pairs.at(-1),
@@ -169,7 +170,7 @@ export function NavChart({ points, segments = [], snapshots = [], candles = [], 
         snapshots.forEach((row, index) => { if (Math.abs(row.x - x) < Math.abs(snapshots[nearest].x - x)) nearest = index; });
         setActiveIndex(nearest);
       }}>
-        <svg viewBox="0 0 728 90" preserveAspectRatio="none" role="img" aria-label={`NAV snapshot ${mode} chart; gaps over 24 hours are not connected`}>
+        <svg viewBox="0 0 728 90" preserveAspectRatio="none" role="img" aria-label={`NAV snapshot ${mode} chart; dashed lines mark gaps over 24 hours with no recorded data`}>
           {showLine && (
             <>
               <defs>
@@ -184,6 +185,7 @@ export function NavChart({ points, segments = [], snapshots = [], candles = [], 
                   fill={`url(#nav-fade-${reactId})`}
                 />
               )}
+              {geo.gaps.map(([[x1, y1], [x2, y2]], index) => <line key={index} x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeOpacity="0.5" strokeWidth="1.5" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />)}
               <path
                 d={geo.d}
                 fill="none"
