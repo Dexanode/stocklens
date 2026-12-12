@@ -24,7 +24,7 @@ Use `.env.example` for configuration; do not put real credentials in the reposit
 
 ## Known limitations
 
-- Source NAV timestamps may be old; refresh cannot make an upstream value newer. A percentage change is unavailable when the source supplies no valid comparison.
+- Source NAV timestamps may be old; refresh cannot make an upstream value newer. Daily change compares the reference NAV with the previous session close. When that comparison is missing, the UI shows an em dash.
 - Chart history is collected from observed NAV snapshots; it is not a complete historical price feed. Multiple observations can reflect an unchanged upstream NAV.
 - Paper portfolio and thesis edit tokens are stored per browser, not synced to other devices. Losing the token prevents editing its server-side thesis.
 - Stored onchain proofs are public. Old records with zero change are ambiguous because previous versions used zero when change was missing. New missing values use a reserved sentinel documented in README.

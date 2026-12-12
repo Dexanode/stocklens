@@ -7,7 +7,7 @@ export function proofChangeBps(change) {
   return Number.isFinite(value) ? Math.round(value * 100) : MISSING_CHANGE_BPS
 }
 export function displayProofChange(change) {
-  if (change === null || !Number.isFinite(change)) return 'Unavailable'
+  if (change === null || !Number.isFinite(change)) return '—'
   if (change === 0) return '0% or unavailable'
   return `${change > 0 ? '+' : ''}${change.toFixed(2)}%`
 }

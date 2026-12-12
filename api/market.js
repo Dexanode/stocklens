@@ -1,5 +1,7 @@
 import { isBlockedCountry } from './lib/geo.js'
+import { loadPreviousCloses, underlyingTicker } from './lib/previous-closes.js'
 import { dataQualityScore } from '../src/data-quality.js'
+import { dailyChangePercent, formatDailyChange } from '../src/daily-change.js'
 
 const palette = [
   ['blue', '#2457ff'], ['cyan', '#00a9ba'], ['coral', '#ff6b52'],
@@ -19,15 +21,24 @@ function toneFor(symbol) {
   return palette[hash]
 }
 
-function normalize(token, index) {
+function directChange(token) {
+  const rawChange = token.change_24h ?? token.nav_change_24h ?? token.price_change_24h
+  if (rawChange === null || rawChange === undefined || String(rawChange).trim() === '') return null
+  const value = Number(rawChange)
+  return Number.isFinite(value) ? value : null
+}
+
+function normalize(token, index, previousCloses) {
   const symbol = String(token.symbol || '')
   const price = Number(token.nav_price)
   if (!symbol || !token.contract_address || !Number.isFinite(price) || price <= 0) return null
   const [tone, color] = toneFor(symbol)
-  const rawChange = token.change_24h ?? token.nav_change_24h ?? token.price_change_24h
-  const hasChange = rawChange !== null && rawChange !== undefined && String(rawChange).trim() !== '' && Number.isFinite(Number(rawChange))
-  const signedChange = Number(rawChange)
-  const change = hasChange ? `${signedChange > 0 ? '+' : ''}${signedChange.toFixed(2)}%` : 'N/A'
+  const quoted = directChange(token)
+  const ticker = underlyingTicker(symbol)
+  const previousClose = ticker && previousCloses ? previousCloses.get(ticker) : null
+  const percent = quoted === null ? dailyChangePercent(price, previousClose, token.multiplier) : quoted
+  const change = formatDailyChange(percent) || '—'
+  const hasChange = change !== '—'
   const updatedAt = token.nav_price_updated_at || null
   const dataQuality = { nav: true, history: Array.isArray(token.nav_history) && token.nav_history.length >= 3, change: hasChange }
   const score = dataQualityScore({ price, navUpdatedAt: updatedAt, dataQuality })
@@ -69,13 +80,15 @@ export default async function handler(request, response) {
   if (isBlockedCountry(request).blocked) return response.status(451).json({ error: 'Research access is unavailable in the United States.' })
   try {
     const tokens = await fetchAllTokens()
-    const data = Object.fromEntries(tokens.map(normalize).filter(Boolean))
+    const tickers = tokens.filter((token) => directChange(token) === null).map((token) => underlyingTicker(token.symbol)).filter(Boolean)
+    const previousCloses = tickers.length ? await loadPreviousCloses(tickers) : new Map()
+    const data = Object.fromEntries(tokens.map((token, index) => normalize(token, index, previousCloses)).filter(Boolean))
     response.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300')
     return response.status(200).json({ source: 'Coinbase Tokenized Stocks API', chainId: 8453, data, count: Object.keys(data).length })
   } catch (error) {
     const data = Object.fromEntries(Object.entries(fallback).map(([symbol, contractAddress], index) => {
       const [tone, color] = toneFor(symbol)
-      return [symbol, { name: symbol.replace('c', ''), ticker: symbol, sector: 'Tokenized equity / B20', price: '—', change: 'N/A', tone, risk: 'Unknown', score: null, volume: 'Reference unavailable', time: 'Registry fallback', bull: 'Verified B20 contract identity is available on Base mainnet.', bear: 'Live NAV is temporarily unavailable; no price claim is shown.', color, points: '', candles: [], navHistory: [], contractAddress, chainId: 8453, dataSource: 'Base B20 registry fallback', dataQuality: { nav: false, history: false, change: false }, index }]
+      return [symbol, { name: symbol.replace('c', ''), ticker: symbol, sector: 'Tokenized equity / B20', price: '—', change: '—', tone, risk: 'Unknown', score: null, volume: 'Reference unavailable', time: 'Registry fallback', bull: 'Verified B20 contract identity is available on Base mainnet.', bear: 'Live NAV is temporarily unavailable; no price claim is shown.', color, points: '', candles: [], navHistory: [], contractAddress, chainId: 8453, dataSource: 'Base B20 registry fallback', dataQuality: { nav: false, history: false, change: false }, index }]
     }))
     response.setHeader('Cache-Control', 's-maxage=30, stale-while-revalidate=60')
     return response.status(200).json({ source: 'Base B20 registry fallback', chainId: 8453, warning: error.message, data, count: Object.keys(data).length })

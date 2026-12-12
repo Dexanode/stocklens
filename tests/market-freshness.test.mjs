@@ -19,7 +19,7 @@ test('missing comparison data is not reported as zero change', async () => {
   const response = { setHeader() {}, status(code) { this.code = code; return this }, json(body) { this.body = body; return this } }
   try {
     await market({ headers: {} }, response)
-    assert.equal(response.body.data.AAPLc.change, 'N/A')
+    assert.equal(response.body.data.AAPLc.change, '—')
     assert.equal(response.body.data.AAPLc.dataQuality.change, false)
   } finally { globalThis.fetch = oldFetch }
 })
