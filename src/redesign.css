@@ -1553,3 +1553,10 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 .price-row .chg { height: auto; min-height: 30px; max-width: 190px; line-height: 1.25; padding: 6px 11px; }
 .price-row .chg-unavailable { flex-shrink: 0; max-width: 100%; white-space: nowrap; font-size: 12px; }
 @media (max-width: 620px) { .market-context { margin-top: 12px; padding: 10px 12px; } .price-row { flex-wrap: wrap; } }
+
+.daily-candles .candle-dates { position: relative; height: 1.4em; display: block; }
+.candle-dates span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.candle-dates span:first-child { transform: none; }
+.candle-dates span:last-child { transform: translateX(-100%); }
+.daily-candles .chart-inspector output { flex-basis: 100%; white-space: normal; }
+.chart-slot:has(.daily-candles) .chart-layer { position: relative; }

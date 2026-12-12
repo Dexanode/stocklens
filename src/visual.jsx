@@ -87,49 +87,52 @@ function lineGeometry(points, segments) {
   };
 }
 
-// Shared candle geometry (y-scale + time domain). CandleLayer and the
-// last-price badge both use it, so the pill sits on the last candle's
-// close and cannot drift from the drawn candles.
-function candleGeometry(candles, snapshots = []) {
-  const low = Math.min(...candles.map((candle) => candle.low));
-  const high = Math.max(...candles.map((candle) => candle.high));
-  const padding = Math.max((high - low) * 0.1, high * 0.001, 0.01);
-  const bottom = low - padding;
-  const scale = high + padding - bottom;
-  const stamps = candles.map((candle) => Number(candle.timestamp));
-  return {
-    y: (value) => 90 - ((value - bottom) / scale) * 90,
-    start: snapshots.length ? snapshots[0].timestamp : Math.min(...stamps),
-    end: snapshots.length ? snapshots.at(-1).timestamp : Math.max(...stamps),
-  };
-}
+const candleDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const candlePrice = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-function CandleLayer({ candles, snapshots, reduce }) {
-  const { y, start, end } = candleGeometry(candles, snapshots);
-  return (
-    <g>
-      {candles.map((candle, index) => {
-        const x = Math.max(8, Math.min(720, timeX(candle.timestamp, start, end)));
-        const openY = y(candle.open);
-        const closeY = y(candle.close);
-        const top = Math.min(openY, closeY);
-        const height = Math.max(1.5, Math.abs(openY - closeY));
-        const positive = candle.close >= candle.open;
-        const color = positive ? "var(--up)" : "var(--down)";
-        return (
-          <motion.g
-            key={`${candle.timestamp}-${index}`}
-            initial={reduce ? false : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: reduce ? 0 : 0.28, delay: reduce ? 0 : index * 0.012, ease: easeInOut }}
-          >
-            <line x1={x} x2={x} y1={y(candle.high)} y2={y(candle.low)} stroke={color} strokeWidth="1.4" />
-            <rect x={x - 3.2} y={top} width="6.4" height={height} rx="1.2" fill={positive ? color : "transparent"} stroke={color} strokeWidth="1.2" />
-          </motion.g>
-        );
-      })}
-    </g>
-  );
+function DailyCandles({ candles, empty }) {
+  const [selected, setSelected] = useState(null);
+  const id = useId();
+  if (candles.length < 2) return <div className="chart-block"><div className="chart-stage">{empty}</div></div>;
+  const low = Math.min(...candles.map(bar => bar.low));
+  const high = Math.max(...candles.map(bar => bar.high));
+  const pad = Math.max((high - low) * 0.1, high * 0.001, 0.01);
+  const top = high + pad;
+  const span = high - low + 2 * pad;
+  const y = price => 100 * (top - price) / span;
+  const slot = 728 / candles.length;
+  const x = index => slot * (index + 0.5);
+  const width = Math.min(36, slot * 0.66);
+  const index = Math.min(selected ?? candles.length - 1, candles.length - 1);
+  const bar = candles[index];
+  const ticks = [...new Set([0, Math.floor((candles.length - 1) / 2), candles.length - 1])];
+  return <div className="chart-block daily-candles">
+    <div className="chart-y">{[0, 1, 2, 3].map(i => <span key={i}>{candlePrice.format(top - span * i / 3)}</span>)}</div>
+    <div className="chart-stage" onPointerMove={event => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      setSelected(Math.max(0, Math.min(candles.length - 1, Math.floor((event.clientX - rect.left) / rect.width * candles.length))));
+    }}>
+      <svg viewBox="0 0 728 100" preserveAspectRatio="none" role="img" aria-label="Daily NAV candles, equally spaced by recorded day">
+        {[0, 1, 2, 3].map(i => <line key={i} x1="0" x2="728" y1={100*i/3} y2={100*i/3} stroke="currentColor" opacity=".15" vectorEffect="non-scaling-stroke" />)}
+        {candles.map((item, i) => {
+          const flat = item.open === item.close;
+          const color = flat ? "var(--muted)" : item.close > item.open ? "var(--up)" : "var(--down)";
+          return <g key={item.timestamp} stroke={color}>
+            <line x1={x(i)} x2={x(i)} y1={y(item.high)} y2={y(item.low)} vectorEffect="non-scaling-stroke" />
+            {flat ? <line x1={x(i)-width/2} x2={x(i)+width/2} y1={y(item.close)} y2={y(item.close)} strokeWidth="2" vectorEffect="non-scaling-stroke" /> :
+              <rect x={x(i)-width/2} y={Math.min(y(item.open),y(item.close))} width={width} height={Math.abs(y(item.open)-y(item.close))} fill={color} vectorEffect="non-scaling-stroke" />}
+          </g>;
+        })}
+        {selected !== null && <line x1={x(index)} x2={x(index)} y1="0" y2="100" stroke="currentColor" opacity=".45" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />}
+      </svg>
+    </div>
+    <div className="chart-x candle-dates">{ticks.map(i => <span key={i} style={{left: `${100*x(i)/728}%`}}>{candleDate.format(candles[i].timestamp)}</span>)}</div>
+    <div className="chart-inspector">
+      <label htmlFor={id}>Inspect day</label>
+      <input id={id} type="range" min="0" max={candles.length-1} value={index} onChange={event => setSelected(Number(event.target.value))} aria-valuetext={candleDate.format(bar.timestamp)} />
+      <output>{candleDate.format(bar.timestamp)} UTC · Open {candlePrice.format(bar.open)} · High {candlePrice.format(bar.high)} · Low {candlePrice.format(bar.low)} · Close {candlePrice.format(bar.close)}</output>
+    </div>
+  </div>;
 }
 
 export function NavChart({ points, segments = [], snapshots = [], candles = [], mode = "area", tone = "flat", range = "1M", intro = false, yLabels = [], xLabels = [], priceLabel = "", empty = null }) {
@@ -139,22 +142,8 @@ export function NavChart({ points, segments = [], snapshots = [], candles = [], 
   const reactId = useId().replace(/:/g, "");
   const color = tone === "down" ? "var(--down)" : tone === "up" ? "var(--up)" : "var(--lav)";
   const showLine = mode !== "candles" && geo;
-  const showCandles = mode === "candles" && candles.length >= 2;
-  // Last-price badge anchor: end of the line for area/line modes, last
-  // candle's close for candle mode (same geometry CandleLayer draws, so the
-  // pill sits on the candle). Keep the last-price badge fully inside the
-  // chart stage: anchor it to the end of the line, but clamp it away from
-  // both edges (the badge used to sit flush at right: 0 and was cut off
-  // at the stage edge).
-  const candleGeo = showCandles ? candleGeometry(candles, snapshots) : null;
-  const candleEnd = candleGeo ? (() => {
-    const last = candles.at(-1);
-    return [
-      Math.max(8, Math.min(720, timeX(Number(last.timestamp), candleGeo.start, candleGeo.end))),
-      candleGeo.y(Number(last.close)),
-    ];
-  })() : null;
-  const badgePoint = showCandles ? candleEnd : showLine ? geo.end : null;
+  if (mode === "candles") return <DailyCandles candles={candles} empty={empty} />;
+  const badgePoint = showLine ? geo.end : null;
   const badgeLeft = badgePoint ? Math.min(Math.max((badgePoint[0] / 728) * 100, 16), 84) : 84;
   const badgeTop = badgePoint ? Math.min(Math.max((badgePoint[1] / 90) * 100, 9), 91) : 50;
   return (
@@ -199,7 +188,6 @@ export function NavChart({ points, segments = [], snapshots = [], candles = [], 
               <line x1="0" x2={geo.end[0]} y1={geo.end[1]} y2={geo.end[1]} stroke={color} strokeOpacity="0.35" strokeDasharray="3 3" />
             </>
           )}
-          {showCandles && <CandleLayer candles={candles} snapshots={snapshots} reduce={reduce} />}
           {showLine && activeIndex !== null && snapshots[activeIndex] && <>
             <line x1={snapshots[activeIndex].x} x2={snapshots[activeIndex].x} y1="0" y2="90" stroke={color} strokeOpacity="0.45" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
             <circle cx={snapshots[activeIndex].x} cy={snapshots[activeIndex].y} r="2.5" fill={color} vectorEffect="non-scaling-stroke" />
@@ -211,10 +199,10 @@ export function NavChart({ points, segments = [], snapshots = [], candles = [], 
             style={{ left: `${(geo.end[0] / 728) * 100}%`, top: `${(geo.end[1] / 90) * 100}%` }}
           />
         )}
-        {(showLine || showCandles) && priceLabel && (
+        {showLine && priceLabel && (
           <span className="value-badge num" style={{ left: `${badgeLeft}%`, top: `${badgeTop}%`, transform: "translate(-100%, -50%)" }}>{priceLabel}</span>
         )}
-        {!showLine && !showCandles && empty}
+        {!showLine && empty}
       </div>
       <div className="chart-x">
         {xLabels.map((label, index) => <span key={index}>{label}</span>)}

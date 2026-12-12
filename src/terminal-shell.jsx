@@ -626,7 +626,7 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
         <div className="ctrls">
           <div className="seg chart-modes" role="group" aria-label="Chart type">
             {[["area", "Area"], ["line", "Line"], ["candles", "Candle"]].map(([value, label]) => (
-              <button key={value} type="button" className={ui.chartType === value ? "active" : ""} disabled={value === "candles" && !ui.chartCandles.length} onClick={() => ui.setChartType(value)}>{label}</button>
+              <button key={value} type="button" className={ui.chartType === value ? "active" : ""} disabled={value === "candles" && ui.chartCandles.length < 2} onClick={() => ui.setChartType(value)}>{label}</button>
             ))}
           </div>
           <div className="seg ranges" role="group" aria-label="Chart range">
@@ -635,6 +635,7 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
         </div>
       </div>
       {ui.chartSeries.gapCount > 0 && ui.chartType !== "candles" && <p className="chart-gap-note"><span aria-hidden="true">┄┄</span> Dashed line: no snapshots for over 24 hours. The path between points is unknown.</p>}
+      {ui.chartType === "candles" && <p className="chart-gap-note">Daily NAV snapshots · UTC · Days without observations are skipped.</p>}
       <div className="chart-slot">
         <AnimatePresence initial={false} mode="wait">
           <motion.div key={`${ui.selected}-${ui.chartType}-${ui.range}-${ui.chartPoints || ui.chartCandles.length}`} className="chart-layer" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.28 } }}>
