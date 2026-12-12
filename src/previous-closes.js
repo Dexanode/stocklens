@@ -1,4 +1,4 @@
-import { previousCloseFromQuote } from '../../src/daily-change.js'
+import { previousCloseFromQuote } from './daily-change.js'
 
 // One batched read of prior-session closes for the B20 underlyings.
 // Coinbase's public product candles endpoint does not list these equities

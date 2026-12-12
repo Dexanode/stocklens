@@ -1,5 +1,5 @@
 import { isBlockedCountry } from './lib/geo.js'
-import { loadPreviousCloses, underlyingTicker } from './lib/previous-closes.js'
+import { loadPreviousCloses, underlyingTicker } from '../src/previous-closes.js'
 import { dataQualityScore } from '../src/data-quality.js'
 import { dailyChangePercent, formatDailyChange } from '../src/daily-change.js'
 

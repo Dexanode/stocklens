@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dailyChangePercent, formatDailyChange, isDisplayedChange, previousCloseFromQuote } from '../src/daily-change.js'
-import { loadPreviousCloses, resetPreviousCloseCache, underlyingTicker } from '../api/lib/previous-closes.js'
+import { loadPreviousCloses, resetPreviousCloseCache, underlyingTicker } from '../src/previous-closes.js'
 import market from '../api/market.js'
 
 function response() {
