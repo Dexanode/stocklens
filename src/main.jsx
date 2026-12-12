@@ -34,6 +34,7 @@ import { legacyProofScore } from "./legacy-proof-score.js";
 import { proofChangeBps, displayProofChange } from "./proof-change.js";
 import { isDisplayedChange } from "./daily-change.js";
 import { addSharedThesis } from "./restore-thesis.js";
+import { buildChartSeries } from "./chart-series.js";
 import { paperPosition, paperPlanIsValid } from "./paper-validation.js";
 
 const walletConnectProjectId = String(import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || "").trim();
@@ -586,35 +587,30 @@ function App() {
       return Number(right.score || 0) - Number(left.score || 0);
     });
   }, [marketAssets, marketSearch, marketFilter, marketSort]);
-  const chartPoints = useMemo(
-    () => chartPointsForRange(asset.points, range) || pointsFromSnapshots(asset.navHistory, range),
-    [asset.points, asset.navHistory, range],
+  const chartSeries = useMemo(
+    () => buildChartSeries(asset.navHistory, range, marketClock),
+    [asset.navHistory, range, marketClock],
   );
+  const chartPoints = chartSeries.points;
   const chartCandles = useMemo(
     () => candlesForRange(asset.candles.length ? asset.candles : candlesFromHistory(asset.navHistory), range),
     [asset.candles, asset.navHistory, range],
   );
   const chartHistoryMeta = useMemo(() => {
-    const days = { "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
-    const cutoff = Date.now() - (days[range] || 30) * 864e5;
-    const snapshots = (Array.isArray(asset.navHistory) ? asset.navHistory : [])
-      .filter((row) => Number(row.timestamp) >= cutoff && Number.isFinite(Number(row.price)))
-      .sort((left, right) => Number(left.timestamp) - Number(right.timestamp));
+    const snapshots = chartSeries.rows;
     const latest = snapshots.at(-1);
     const first = snapshots[0];
     const coverageDays = first && latest ? Math.max(0, Math.round((Number(latest.timestamp) - Number(first.timestamp)) / 864e5)) : 0;
     return {
       count: snapshots.length,
-      period: [first, latest].filter(Boolean).map(row => new Date(Number(row.timestamp)).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })).filter((date, index, dates) => dates.indexOf(date) === index).join(" – "),
+      period: [first, latest].filter(Boolean).map(row => new Date(Number(row.timestamp)).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })).filter((date, index, dates) => dates.indexOf(date) === index).join(" – "),
       coverageDays,
       latest: latest?.timestamp ? new Date(Number(latest.timestamp)).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Awaiting first observation",
     };
-  }, [asset.navHistory, range]);
+  }, [chartSeries]);
   const chartLabels = chartRangeLabels(range);
   const chartYLabels = useMemo(() => {
-    const days = { "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
-    const cutoff = Date.now() - (days[range] || 30) * 864e5;
-    const values = (Array.isArray(asset.navHistory) ? asset.navHistory : []).filter((row) => Number(row.timestamp) >= cutoff).map((row) => Number(row.price)).filter((value) => Number.isFinite(value) && value > 0);
+    const values = chartSeries.rows.map(row => row.price);
     if (!values.length) return [];
     const source = values;
     const low = Math.min(...source);
@@ -623,7 +619,7 @@ function App() {
     const top = high + padding;
     const bottom = low - padding;
     return [0, 1, 2, 3].map((index) => formatUSD(top - ((top - bottom) * index) / 3));
-  }, [asset.navHistory, asset.price, range]);
+  }, [chartSeries]);
   const matchingInsight = riskInsights[selected]?.navStatus === assetNavStatus ? riskInsights[selected] : null;
   const insight = matchingInsight || {
     confidence: 35,
@@ -1416,7 +1412,7 @@ function App() {
       selected, pick, asset, marketAssets, filteredMarketAssets,
       marketSearch, setMarketSearch, marketFilter, setMarketFilter, marketSort, setMarketSort,
       dataMode, marketClock, navFreshness, hasNav, hasHistory, changeTone, formatUSD, formatUnits, numericPrice,
-      chartType, setChartType, range, setRange, chartPoints, chartCandles, chartYLabels, chartHistoryMeta,
+      chartType, setChartType, range, setRange, chartPoints, chartSeries, chartCandles, chartYLabels, chartHistoryMeta,
       displayedScore, riskBriefs, riskLoading, matchingInsight, insight, modelLabel, scoreBasis,
       aiDetailsOpen, setAiDetailsOpen,
       portfolioMetrics, portfolio, removePosition, portfolioPlan, largestMove, rebalanceRows,

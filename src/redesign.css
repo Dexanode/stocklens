@@ -427,7 +427,7 @@ html[data-theme="dark"] .bookchip { background: rgba(28, 28, 26, 0.9); }
 
 .dash {
   display: grid;
-  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr) minmax(280px, 348px);
+  grid-template-columns: minmax(230px, 280px) minmax(500px, 1fr) minmax(250px, 300px);
   grid-template-areas: "wl hero side" "low low low";
   gap: 20px;
   align-items: stretch;
@@ -528,7 +528,7 @@ html[data-theme="dark"] .sl-app .chart-modes button.active {
 .sl-app .asset-row {
   position: relative;
   display: grid !important;
-  grid-template-columns: 34px minmax(0, 1fr) 44px 74px !important;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(90px, auto) !important;
   gap: 8px !important;
   align-items: center;
   width: 100%;
@@ -603,7 +603,8 @@ The full name is also available as a hover tooltip (title). */
   font-size: 13.5px !important;
   font-family: var(--f-ui) !important;
 }
-.sl-app .asset-price { align-items: flex-end; }
+.sl-app .asset-price { align-items: flex-end; min-width: 0; }
+.sl-app .asset-price small { white-space: normal !important; overflow: visible !important; text-align: right; line-height: 1.25; }
 .sl-app .asset-price small.up { color: var(--up) !important; }
 .sl-app .asset-price small.down { color: var(--down) !important; }
 .sl-app .asset-price small.flat { color: var(--muted) !important; }
@@ -611,7 +612,7 @@ The full name is also available as a hover tooltip (title). */
 .spark { width: 54px; height: 21px; color: var(--muted); }
 /* Narrower spark in watchlist rows: buys the name column ~10px so the
 longest company names fit without truncating (see the asset-row grid). */
-.sl-app .asset-row .spark { width: 44px; height: 17px; }
+.sl-app .asset-row .spark { display: none; }
 .spark.up { color: var(--up); }
 .spark.down { color: var(--down); }
 .wl-foot {
@@ -697,13 +698,18 @@ html[data-theme="dark"] .navtick.flash { color: #171717; }
 .legendline i { width: 16px; height: 3px; border-radius: 3px; background: var(--stroke, var(--up)); }
 .ctrls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-width: 0; max-width: 100%; }
 
-.chart-slot { position: relative; min-height: 340px; }
+.chart-slot { position: relative; min-height: 470px; }
 .chart-slot .chart-layer { position: absolute; inset: 0; }
-.chart-block { display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: minmax(280px, 1fr) auto; gap: 4px 8px; min-height: 340px; margin-top: 8px; }
-.chart-y { display: flex; flex-direction: column; justify-content: space-between; grid-row: 1; grid-column: 1; }
-.chart-stage { position: relative; grid-row: 1; grid-column: 2; min-height: 280px; }
+.chart-block { display: grid; grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: minmax(350px, 1fr) auto auto; gap: 4px 8px; min-height: 460px; margin-top: 8px; }
+.chart-y { position: static; inset: auto; height: auto; transform: none; display: flex; flex-direction: column; justify-content: space-between; grid-row: 1; grid-column: 1; }
+.chart-stage { position: relative; grid-row: 1; grid-column: 2; min-height: 350px; }
 .chart-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.chart-x { display: flex; justify-content: space-between; grid-row: 2; grid-column: 2; }
+.chart-x { position: static; inset: auto; height: auto; transform: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-row: 2; grid-column: 2; }
+.chart-x span:nth-child(2) { text-align: center; }
+.chart-x span:nth-child(3) { text-align: right; }
+.chart-inspector { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding-top: 8px; color: var(--muted); font-size: 13px; }
+.chart-inspector input { flex: 1 1 120px; min-width: 80px; accent-color: var(--lav); }
+.chart-inspector output { color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .end-dot {
   position: absolute;
   width: 10px;
@@ -1214,7 +1220,7 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 .shared-thesis-page h1,
 .shared-thesis-page .shared-thesis-brand { font-family: var(--f-ui) !important; color: var(--ink) !important; }
 
-@media (max-width: 1350px) {
+@media (max-width: 1500px) {
   .dash {
     grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
     grid-template-areas: "wl hero" "side side" "low low";
@@ -1251,8 +1257,9 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
   .asset-id h2 { font-size: 18px !important; }
   .dash { display: flex; flex-direction: column; gap: 12px; }
   .price { font-size: 44px !important; }
-  .chart-slot, .chart-block { min-height: 168px; }
-  .chart-stage { min-height: 132px; }
+  .chart-slot { min-height: 340px; }
+  .chart-block { min-height: 330px; grid-template-rows: minmax(230px, 1fr) auto auto; }
+  .chart-stage { min-height: 230px; }
   .col, .card, .ag-grid { min-width: 0; max-width: 100%; }
   .card { overflow: hidden; }
   .book-scroll { width: 100%; max-width: 100%; overflow-x: auto; }

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 
 const easeInOut = [0.65, 0, 0.35, 1];
@@ -71,17 +71,17 @@ export function timeX(timestamp, start, end) {
   return 4 + 720 * Math.max(0, Math.min(1, ratio));
 }
 
-function lineGeometry(points) {
-  const pairs = String(points || "")
-    .trim()
-    .split(/\s+/)
-    .map((pair) => pair.split(",").map(Number))
-    .filter((pair) => pair.length >= 2 && pair.every(Number.isFinite));
+function lineGeometry(points, segments) {
+  const parse = value => String(value || "").trim().split(/\s+/).map(pair => pair.split(",").map(Number)).filter(pair => pair.length >= 2 && pair.every(Number.isFinite));
+  const pairs = parse(points);
   if (pairs.length < 2) return null;
-  const d = pairs.map((pair, index) => `${index ? "L" : "M"}${pair[0]},${pair[1]}`).join(" ");
+  const groups = (segments?.length ? segments : [points]).map(parse).filter(group => group.length);
+  const path = group => group.map((pair, index) => `${index ? "L" : "M"}${pair[0]},${pair[1]}`).join(" ");
+  const d = groups.map(path).join(" ");
   return {
     d,
-    area: `${d} L${pairs.at(-1)[0]},90 L${pairs[0][0]},90 Z`,
+    area: groups.filter(group => group.length > 1).map(group => `${path(group)} L${group.at(-1)[0]},90 L${group[0][0]},90 Z`).join(" "),
+    singletons: groups.filter(group => group.length === 1).map(group => group[0]),
     end: pairs.at(-1),
   };
 }
@@ -89,7 +89,7 @@ function lineGeometry(points) {
 // Shared candle geometry (y-scale + time domain). CandleLayer and the
 // last-price badge both use it, so the pill sits on the last candle's
 // close and cannot drift from the drawn candles.
-function candleGeometry(candles) {
+function candleGeometry(candles, snapshots = []) {
   const low = Math.min(...candles.map((candle) => candle.low));
   const high = Math.max(...candles.map((candle) => candle.high));
   const padding = Math.max((high - low) * 0.1, high * 0.001, 0.01);
@@ -98,13 +98,13 @@ function candleGeometry(candles) {
   const stamps = candles.map((candle) => Number(candle.timestamp));
   return {
     y: (value) => 90 - ((value - bottom) / scale) * 90,
-    start: Math.min(...stamps),
-    end: Math.max(...stamps),
+    start: snapshots.length ? snapshots[0].timestamp : Math.min(...stamps),
+    end: snapshots.length ? snapshots.at(-1).timestamp : Math.max(...stamps),
   };
 }
 
-function CandleLayer({ candles, reduce }) {
-  const { y, start, end } = candleGeometry(candles);
+function CandleLayer({ candles, snapshots, reduce }) {
+  const { y, start, end } = candleGeometry(candles, snapshots);
   return (
     <g>
       {candles.map((candle, index) => {
@@ -131,21 +131,21 @@ function CandleLayer({ candles, reduce }) {
   );
 }
 
-export function NavChart({ points, candles = [], mode = "area", tone = "flat", range = "1M", intro = false, yLabels = [], xLabels = [], priceLabel = "", empty = null }) {
+export function NavChart({ points, segments = [], snapshots = [], candles = [], mode = "area", tone = "flat", range = "1M", intro = false, yLabels = [], xLabels = [], priceLabel = "", empty = null }) {
   const reduce = useReducedMotion();
-  const geo = lineGeometry(points);
+  const [activeIndex, setActiveIndex] = useState(null);
+  const geo = lineGeometry(points, segments);
   const reactId = useId().replace(/:/g, "");
   const color = tone === "down" ? "var(--down)" : tone === "up" ? "var(--up)" : "var(--lav)";
   const showLine = mode !== "candles" && geo;
   const showCandles = mode === "candles" && candles.length >= 2;
-  const draw = { duration: reduce ? 0 : intro ? 1.1 : 0.8, ease: easeInOut };
   // Last-price badge anchor: end of the line for area/line modes, last
   // candle's close for candle mode (same geometry CandleLayer draws, so the
   // pill sits on the candle). Keep the last-price badge fully inside the
   // chart stage: anchor it to the end of the line, but clamp it away from
   // both edges (the badge used to sit flush at right: 0 and was cut off
   // at the stage edge).
-  const candleGeo = showCandles ? candleGeometry(candles) : null;
+  const candleGeo = showCandles ? candleGeometry(candles, snapshots) : null;
   const candleEnd = candleGeo ? (() => {
     const last = candles.at(-1);
     return [
@@ -161,8 +161,15 @@ export function NavChart({ points, candles = [], mode = "area", tone = "flat", r
       <div className="chart-y">
         {yLabels.map((label) => <span key={label}>{label}</span>)}
       </div>
-      <div className="chart-stage" style={{ "--stroke": color }}>
-        <svg viewBox="0 0 728 90" preserveAspectRatio="none" role="img" aria-label={`${mode} chart`}>
+      <div className="chart-stage" style={{ "--stroke": color }} onPointerMove={event => {
+        if (!snapshots.length) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const x = Math.max(0, Math.min(728, ((event.clientX - rect.left) / rect.width) * 728));
+        let nearest = 0;
+        snapshots.forEach((row, index) => { if (Math.abs(row.x - x) < Math.abs(snapshots[nearest].x - x)) nearest = index; });
+        setActiveIndex(nearest);
+      }}>
+        <svg viewBox="0 0 728 90" preserveAspectRatio="none" role="img" aria-label={`NAV snapshot ${mode} chart; gaps over 24 hours are not connected`}>
           {showLine && (
             <>
               <defs>
@@ -172,15 +179,12 @@ export function NavChart({ points, candles = [], mode = "area", tone = "flat", r
                 </linearGradient>
               </defs>
               {mode === "area" && (
-                <motion.path
+                <path
                   d={geo.area}
                   fill={`url(#nav-fade-${reactId})`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: reduce ? 0 : 0.5, delay: reduce ? 0 : intro ? 0.7 : 0.45 }}
                 />
               )}
-              <motion.path
+              <path
                 d={geo.d}
                 fill="none"
                 stroke={color}
@@ -188,22 +192,21 @@ export function NavChart({ points, candles = [], mode = "area", tone = "flat", r
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
-                initial={{ pathLength: reduce ? 1 : 0 }}
-                animate={{ pathLength: 1 }}
-                transition={draw}
               />
+              {geo.singletons.map(([x, y], index) => <circle key={index} cx={x} cy={y} r="2" fill={color} vectorEffect="non-scaling-stroke" />)}
               <line x1="0" x2={geo.end[0]} y1={geo.end[1]} y2={geo.end[1]} stroke={color} strokeOpacity="0.35" strokeDasharray="3 3" />
             </>
           )}
-          {showCandles && <CandleLayer candles={candles} reduce={reduce} />}
+          {showCandles && <CandleLayer candles={candles} snapshots={snapshots} reduce={reduce} />}
+          {showLine && activeIndex !== null && snapshots[activeIndex] && <>
+            <line x1={snapshots[activeIndex].x} x2={snapshots[activeIndex].x} y1="0" y2="90" stroke={color} strokeOpacity="0.45" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+            <circle cx={snapshots[activeIndex].x} cy={snapshots[activeIndex].y} r="2.5" fill={color} vectorEffect="non-scaling-stroke" />
+          </>}
         </svg>
         {showLine && (
-          <motion.span
+          <span
             className="end-dot"
             style={{ left: `${(geo.end[0] / 728) * 100}%`, top: `${(geo.end[1] / 90) * 100}%` }}
-            initial={{ opacity: reduce ? 1 : 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: reduce ? 0 : 0.25, delay: reduce ? 0 : intro ? 1.05 : 0.76 }}
           />
         )}
         {(showLine || showCandles) && priceLabel && (
@@ -212,8 +215,13 @@ export function NavChart({ points, candles = [], mode = "area", tone = "flat", r
         {!showLine && !showCandles && empty}
       </div>
       <div className="chart-x">
-        {xLabels.map((label) => <span key={label}>{label}</span>)}
+        {xLabels.map((label, index) => <span key={index}>{label}</span>)}
       </div>
+      {snapshots.length >= 3 && <div className="chart-inspector">
+        <label htmlFor={`snapshot-${reactId}`}>Inspect snapshot</label>
+        <input id={`snapshot-${reactId}`} type="range" min="0" max={snapshots.length - 1} value={Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)} onChange={event => setActiveIndex(Number(event.target.value))} aria-valuetext={`${new Date(snapshots[Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)].timestamp).toLocaleString()} · $${snapshots[Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)].price.toFixed(2)}`} />
+        <output>{new Date(snapshots[Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)].timestamp).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · ${snapshots[Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)].price.toFixed(2)}</output>
+      </div>}
     </div>
   );
 }
