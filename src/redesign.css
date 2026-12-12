@@ -1560,3 +1560,8 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 .candle-dates span:last-child { transform: translateX(-100%); }
 .daily-candles .chart-inspector output { flex-basis: 100%; white-space: normal; }
 .chart-slot:has(.daily-candles) .chart-layer { position: relative; }
+
+.candle-tooltip { position: absolute; z-index: 2; pointer-events: none; width: 136px; max-width: 100%; box-sizing: border-box; padding: 6px 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--muted); font-size: 12px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.candle-tooltip > strong, .candle-tooltip > span { display: block; }
+.candle-tooltip > span { margin-bottom: 3px; color: var(--muted); }
+.candle-tooltip div { display: flex; justify-content: space-between; text-transform: capitalize; }

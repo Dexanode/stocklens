@@ -252,12 +252,13 @@ function candlesFromHistory(history = []) {
     const day = Math.floor(row.timestamp / 864e5);
     const candle = buckets.get(day);
     if (candle) {
+      candle.snapshotCount += 1;
       candle.high = Math.max(candle.high, price);
       candle.low = Math.min(candle.low, price);
       candle.close = price;
       candle.timestamp = Number(row.timestamp);
     } else {
-      buckets.set(day, { timestamp: Number(row.timestamp), open: price, high: price, low: price, close: price });
+      buckets.set(day, { timestamp: Number(row.timestamp), open: price, high: price, low: price, close: price, snapshotCount: 1 });
     }
   }
   return [...buckets.values()];

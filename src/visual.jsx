@@ -105,16 +105,29 @@ function DailyCandles({ candles, empty }) {
   const width = Math.min(36, slot * 0.66);
   const index = Math.min(selected ?? candles.length - 1, candles.length - 1);
   const bar = candles[index];
+  const countLabel = Number.isInteger(bar.snapshotCount)
+    ? `${bar.snapshotCount} snapshot${bar.snapshotCount === 1 ? "" : "s"}`
+    : "Snapshot count unavailable";
+  function inspectAt(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const hit = Math.floor((event.clientX - rect.left) / rect.width * candles.length);
+    setSelected(Math.max(0, Math.min(candles.length - 1, hit)));
+  }
   const ticks = [...new Set([0, Math.floor((candles.length - 1) / 2), candles.length - 1])];
   return <div className="chart-block daily-candles">
     <div className="chart-y">{[0, 1, 2, 3].map(i => <span key={i}>{candlePrice.format(top - span * i / 3)}</span>)}</div>
     <div className="chart-stage" onPointerMove={event => {
-      const rect = event.currentTarget.getBoundingClientRect();
-      setSelected(Math.max(0, Math.min(candles.length - 1, Math.floor((event.clientX - rect.left) / rect.width * candles.length))));
+      if (event.pointerType !== "touch") inspectAt(event);
+    }} onPointerUp={event => inspectAt(event)} onPointerLeave={event => {
+      if (event.pointerType === "mouse") setSelected(null);
     }}>
       <svg viewBox="0 0 728 100" preserveAspectRatio="none" role="img" aria-label="Daily NAV candles, equally spaced by recorded day">
         {[0, 1, 2, 3].map(i => <line key={i} x1="0" x2="728" y1={100*i/3} y2={100*i/3} stroke="currentColor" opacity=".15" vectorEffect="non-scaling-stroke" />)}
         {candles.map((item, i) => {
+          if (item.snapshotCount === 1) {
+            return <line key={item.timestamp} x1={x(i)} x2={x(i)} y1={y(item.close)} y2={y(item.close)}
+              stroke="var(--muted)" strokeLinecap="round" strokeWidth="7" vectorEffect="non-scaling-stroke" />;
+          }
           const flat = item.open === item.close;
           const color = flat ? "var(--muted)" : item.close > item.open ? "var(--up)" : "var(--down)";
           return <g key={item.timestamp} stroke={color}>
@@ -125,12 +138,20 @@ function DailyCandles({ candles, empty }) {
         })}
         {selected !== null && <line x1={x(index)} x2={x(index)} y1="0" y2="100" stroke="currentColor" opacity=".45" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />}
       </svg>
+      {selected !== null && <aside aria-hidden="true" className="candle-tooltip" style={{
+        left: `clamp(0px, calc(${100*x(index)/728}% - 68px), 100% - 136px)`,
+        ...(y(bar.close) > 50 ? { bottom: `${100-y(bar.close)}%` } : { top: `${y(bar.close)}%` })
+      }}>
+        <strong>{candleDate.format(bar.timestamp)} UTC</strong>
+        <span>{countLabel}</span>
+        {["open", "high", "low", "close"].map(field => <div key={field}><span>{field}</span><b>{candlePrice.format(bar[field])}</b></div>)}
+      </aside>}
     </div>
     <div className="chart-x candle-dates">{ticks.map(i => <span key={i} style={{left: `${100*x(i)/728}%`}}>{candleDate.format(candles[i].timestamp)}</span>)}</div>
     <div className="chart-inspector">
       <label htmlFor={id}>Inspect day</label>
       <input id={id} type="range" min="0" max={candles.length-1} value={index} onChange={event => setSelected(Number(event.target.value))} aria-valuetext={candleDate.format(bar.timestamp)} />
-      <output>{candleDate.format(bar.timestamp)} UTC · Open {candlePrice.format(bar.open)} · High {candlePrice.format(bar.high)} · Low {candlePrice.format(bar.low)} · Close {candlePrice.format(bar.close)}</output>
+      <output>{candleDate.format(bar.timestamp)} UTC · {countLabel} · Open {candlePrice.format(bar.open)} · High {candlePrice.format(bar.high)} · Low {candlePrice.format(bar.low)} · Close {candlePrice.format(bar.close)}</output>
     </div>
   </div>;
 }
