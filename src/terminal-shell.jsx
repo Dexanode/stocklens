@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import NumberFlow from "@number-flow/react";
 import { marketStatusCopy, changeUnavailableCopy } from "./market-status-copy.js";
+import { isDisplayedChange } from "./daily-change.js";
 import { AmbientBackground, NavChart, PaperGrain, Spark } from "./visual.jsx";
 
 const easeOut = [0.22, 1, 0.36, 1];
@@ -28,6 +29,16 @@ function clampNoise(value, epsilon) {
 
 function pluralAssets(count) {
   return `${count} asset${Number(count) === 1 ? "" : "s"}`;
+}
+
+function changePending(hasNavValue, change) {
+  return !hasNavValue || !isDisplayedChange(change);
+}
+
+function shownDailyChange(live, stored) {
+  if (isDisplayedChange(live)) return live;
+  if (isDisplayedChange(stored)) return stored;
+  return "—";
 }
 
 function toneOf(change) {
@@ -399,7 +410,7 @@ function ResearchScreen({ ui, item, go, Icon }) {
           <div className="research-list">
             {rows.map(([symbol, row]) => {
               const status = ui.navFreshness(row, ui.marketClock);
-              const pending = !ui.hasNav(row) || row.change == null || row.change === "N/A";
+              const pending = changePending(ui.hasNav(row), row.change);
               const takeaway = ui.riskBriefs[symbol] || (row.bull && row.bull !== "—" ? row.bull : "No brief text yet — open the asset for the baseline brief.");
               return (
                 <article key={symbol} className="research-row">
@@ -540,7 +551,7 @@ function Watchlist({ ui, Icon }) {
 function AssetButton({ symbol, item, ui, Icon, layout = false }) {
   const active = symbol === ui.selected;
   const status = ui.navFreshness(item, ui.marketClock);
-  const pending = !ui.hasNav(item) || item.change == null || item.change === "N/A";
+  const pending = changePending(ui.hasNav(item), item.change);
   const nameStatus = status === "delayed" ? " · Delayed" : status === "current" ? "" : " · Pending";
   return (
     <button type="button" className={`asset-row ${active ? "active" : ""}`} onClick={() => ui.pick(symbol)}>
@@ -561,7 +572,7 @@ function AssetButton({ symbol, item, ui, Icon, layout = false }) {
 
 function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, Icon }) {
   const marketStatus = marketStatusCopy(status, asset?.navUpdatedAt);
-  const changeUnavailable = asset?.change == null || asset.change === "N/A" || nav == null;
+  const changeUnavailable = !isDisplayedChange(asset?.change) || nav == null;
   const supply = Number(asset?.totalSupply);
   const xLabels = axisDates(asset?.navHistory, ui.range);
   const empty = (
@@ -588,7 +599,7 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
         {nav == null ? <div className="price num">—</div> : (
           <NumberFlow className="price num" value={nav} format={{ style: "currency", currency: "USD", minimumFractionDigits: 2 }} transformTiming={flowTiming} spinTiming={flowTiming} opacityTiming={{ duration: 350, easing: "ease-out" }} />
         )}
-        <div className={`chg num ${tone}${changeUnavailable ? " chg-unavailable" : ""}`}>{changeUnavailable ? "24h change unavailable" : <>{tone === "up" ? "↗" : tone === "down" ? "↘" : ""} {asset.change} <span>24h</span></>}</div>
+        <div className={`chg num ${tone}${changeUnavailable ? " chg-unavailable" : ""}`}>{changeUnavailable ? "—" : <>{tone === "up" ? "↗" : tone === "down" ? "↘" : ""} {asset.change} <span>24h</span></>}</div>
       </div>
       <div className="navline">
         <span className="live"><span className={`pulse ${status === "current" ? "" : "stale"}`} />{freshCopy(status)}</span>
@@ -948,9 +959,10 @@ function ThesisScreen({ ui, item }) {
           <div className="card-h"><h2>Active research</h2></div>
           {ui.thesisWorkspace.length === 0 ? <p className="lede" style={{ padding: "0 20px 16px" }}>No thesis saved yet.</p> : ui.thesisWorkspace.map((row) => {
             const outcome = ui.thesisOutcome(row);
+            const dailyChange = shownDailyChange(ui.marketAssets?.[row.symbol]?.change, row.change);
             return (
               <article key={row.id} className="workspace-item">
-                <div className="workspace-item-top"><b>{row.symbol}</b><span className={`workspace-status ${String(row.status || "").toLowerCase()}`}>{row.status}</span><time>{new Date(row.createdAt).toLocaleDateString([], { day: "2-digit", month: "short" })}</time></div>
+                <div className="workspace-item-top"><b>{row.symbol}</b><span className={`workspace-status ${String(row.status || "").toLowerCase()}`}>{row.status}</span><span className={`num ${toneOf(dailyChange)}`}>{dailyChange}</span><time>{new Date(row.createdAt).toLocaleDateString([], { day: "2-digit", month: "short" })}</time></div>
                 <h3>{row.title}</h3>
                 <p>{row.note}</p>
                 <div className="workspace-outcome"><span>Outcome since entry · reference NAV</span><strong className={outcome.change === null ? "" : outcome.change >= 0 ? "up" : "down"}>{outcome.change === null ? "Comparison unavailable" : `${outcome.change >= 0 ? "+" : ""}${outcome.change.toFixed(2)}%`}</strong><small>{`Entry ${outcome.entry === null ? "—" : outcome.entry.toFixed(2)} → latest reference ${outcome.current === null ? "—" : outcome.current.toFixed(2)}`}</small><small className="workspace-outcome-source">{outcome.sourceLabel}. Entry NAV source time was not recorded.</small></div>

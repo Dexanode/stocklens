@@ -32,6 +32,7 @@ import { thesisNavOutcome, thesisDrawdownAlert } from "./thesis-nav.js";
 import { dataQualityScore, retainLoadedHistory } from "./data-quality.js";
 import { legacyProofScore } from "./legacy-proof-score.js";
 import { proofChangeBps, displayProofChange } from "./proof-change.js";
+import { isDisplayedChange } from "./daily-change.js";
 import { paperPosition, paperPlanIsValid } from "./paper-validation.js";
 
 const walletConnectProjectId = String(import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || "").trim();
@@ -132,7 +133,7 @@ const assets = {
 const safeDemoAssets = Object.fromEntries(Object.entries(assets).map(([symbol, item]) => [symbol, {
   ...item,
   price: "—",
-  change: "N/A",
+  change: "—",
   risk: "Unknown",
   score: null,
   volume: "NAV unavailable",
@@ -1182,7 +1183,7 @@ function App() {
       entryPrice: asset.price,
       score: displayedScore,
       risk: displayedRisk,
-      change: asset.change,
+      change: isDisplayedChange(asset.change) ? asset.change : "—",
       target: portfolioPlan?.allocations?.find((item) => item.symbol === selected)?.targetPercent ?? null,
       source: modelLabel,
       entryPriceValue: numericPrice(asset.price),

@@ -47,6 +47,13 @@ function clean(value, max = 500) {
   return String(value ?? '').trim().slice(0, max)
 }
 
+// Same shape as isDisplayedChange in src/daily-change.js. Kept local so the
+// handler sandbox, which copies api/ without src/, can still load this file.
+function storedChange(value) {
+  const text = clean(value, 40)
+  return /^[+-]?\d+(?:\.\d+)?%$/.test(text) ? text : '—'
+}
+
 // Duplicate identity, mirroring the UI (src/main.jsx sameThesis): an exact
 // (symbol, title, note, conviction) match missed live duplicates —
 // conviction is not part of identity, and a note can differ in invisible
@@ -87,7 +94,7 @@ function sanitize(input, id) {
     entryPriceValue: Number.isFinite(Number(input.entryPriceValue)) ? Number(input.entryPriceValue) : null,
     score: Number.isFinite(Number(input.score)) ? Number(input.score) : null,
     risk: clean(input.risk, 40),
-    change: clean(input.change, 40),
+    change: storedChange(input.change),
     target: input.target === null || input.target === undefined ? null : Number(input.target),
     source: clean(input.source, 80),
     lastReviewedAt: input.lastReviewedAt || null,
