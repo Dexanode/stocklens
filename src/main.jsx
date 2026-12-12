@@ -33,6 +33,7 @@ import { dataQualityScore, retainLoadedHistory } from "./data-quality.js";
 import { legacyProofScore } from "./legacy-proof-score.js";
 import { proofChangeBps, displayProofChange } from "./proof-change.js";
 import { isDisplayedChange } from "./daily-change.js";
+import { addSharedThesis } from "./restore-thesis.js";
 import { paperPosition, paperPlanIsValid } from "./paper-validation.js";
 
 const walletConnectProjectId = String(import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || "").trim();
@@ -206,7 +207,7 @@ function numericPrice(value) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function SharedThesisPage({ thesis, marketAssets, marketClock, onExit }) {
+function SharedThesisPage({ thesis, marketAssets, marketClock, onExit, onAdd }) {
   const [copyStatus, setCopyStatus] = useState("");
   const { current, change, sourceLabel } = thesisNavOutcome(thesis, marketAssets[thesis.symbol], marketClock);
   async function copyLink() {
@@ -228,7 +229,8 @@ function SharedThesisPage({ thesis, marketAssets, marketClock, onExit }) {
           <section className="shared-thesis-card"><span>OUTCOME SINCE ENTRY / REFERENCE NAV</span><strong className={change === null ? "" : change >= 0 ? "up" : "down"}>{change === null ? "NAV PENDING" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}</strong><div className="shared-thesis-metrics"><span>ENTRY <b>{thesis.entryPrice || "—"}</b></span><span>LATEST REFERENCE <b>{current ? formatUSD(current) : "—"}</b></span><span>RECORDED SCORE <b>{thesis.score ?? "—"}/100</b></span><span>CONVICTION <b>{thesis.conviction ?? "—"}/5</b></span><span>TARGET <b>{thesis.target === null || thesis.target === undefined ? "—" : `${thesis.target}%`}</b></span><span>REVIEWED <b>{(thesis.lastReviewedAt || thesis.reviewedAt) ? new Date(thesis.lastReviewedAt || thesis.reviewedAt).toLocaleDateString([], { day: "2-digit", month: "short" }) : "Not yet"}</b></span></div><small>{sourceLabel}. Entry NAV source time was not recorded.</small></section>
         </div>
         <div className="shared-thesis-proof"><span>DATA CONTEXT</span><b>B20 NAV / BASE MAINNET 8453</b><b>PAPER REGISTRY / BASE SEPOLIA 84532</b><small>Shared snapshot. Recorded scores may use older methods and are not an asset-risk rating. This page does not execute trades, custody funds, or provide financial advice.</small></div>
-        <div className="shared-thesis-actions"><button type="button" onClick={copyLink}>COPY LINK ↗</button><button type="button" onClick={onExit}>OPEN STOCKLENS TERMINAL ↗</button><span role="status">{copyStatus}</span></div>
+        <div className="shared-thesis-actions"><button type="button" onClick={copyLink}>COPY LINK ↗</button><button type="button" onClick={onAdd}>ADD TO ACTIVE RESEARCH</button><button type="button" onClick={onExit}>OPEN STOCKLENS TERMINAL ↗</button><span role="status">{copyStatus}</span></div>
+        <p>Adding a shared thesis saves it in this browser. Server editing requires the original edit token; otherwise use Duplicate to create an editable copy.</p>
       </main>
     </div>
   );
@@ -1376,7 +1378,7 @@ function App() {
     return <div className="shared-thesis-loading">READING SERVER-SIDE THESIS…</div>;
   }
   if (sharedThesis) {
-    return <SharedThesisPage thesis={sharedThesis} marketAssets={marketAssets} marketClock={marketClock} onExit={() => { window.history.replaceState({}, "", window.location.pathname); setSelected(sharedThesis.symbol); setSharedThesis(null); window.setTimeout(() => document.getElementById("watchlist")?.scrollIntoView({ behavior: "smooth" }), 0); }} />;
+    return <SharedThesisPage thesis={sharedThesis} marketAssets={marketAssets} marketClock={marketClock} onAdd={() => { setThesisWorkspace(items => addSharedThesis(items, sharedThesis, sameThesis)); window.history.replaceState({}, "", window.location.pathname); setScreen("theses"); setSharedThesis(null); setNotice("Thesis added to Active research in this browser."); }} onExit={() => { window.history.replaceState({}, "", window.location.pathname); setSelected(sharedThesis.symbol); setSharedThesis(null); window.setTimeout(() => document.getElementById("watchlist")?.scrollIntoView({ behavior: "smooth" }), 0); }} />;
   }
 
   const pick = (symbol) => {
