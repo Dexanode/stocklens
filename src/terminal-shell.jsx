@@ -48,6 +48,10 @@ function toneOf(change) {
   return "flat";
 }
 
+function changeBasisLabel(item) {
+  return item?.changeBasis === "24h" ? "24h" : item?.changeBasis === "previous_close" ? "vs prev close" : "change";
+}
+
 function highlightLead(text) {
   const source = String(text || "");
   const match = source.match(/[+-]?\d+(?:\.\d+)?%/);
@@ -421,7 +425,7 @@ function ResearchScreen({ ui, item, go, Icon }) {
                     {row.bear && row.bear !== "—" && <p className="research-bear">Bear — {row.bear}</p>}
                   </div>
                   <div className="research-side">
-                    <span className="research-nav"><b className="num">{ui.hasNav(row) ? row.price : "—"}</b><small className={`num ${pending ? "flat" : toneOf(row.change)}`}>{pending ? "24h —" : `${row.change} · 24h`}</small></span>
+                    <span className="research-nav"><b className="num">{ui.hasNav(row) ? row.price : "—"}</b><small className={`num ${pending ? "flat" : toneOf(row.change)}`}>{pending ? "Change —" : `${row.change} · ${changeBasisLabel(row)}`}</small></span>
                     <span className="research-score num">Score {row.score ?? "—"}<small>/100</small></span>
                     <button className="btn ghost" type="button" onClick={() => { ui.pick(symbol); go("markets", "lens"); }}>Open brief →</button>
                   </div>
@@ -470,8 +474,8 @@ function CalloutsScreen({ ui, item, go }) {
 
 function rangeRows(history, range) {
   const days = { "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
-  const cutoff = Date.now() - (days[range] || 30) * 864e5;
-  return (Array.isArray(history) ? history : []).filter((row) => Number(row.timestamp) >= cutoff && Number(row.price) > 0);
+  const now = Date.now(), cutoff = now - (days[range] || 30) * 864e5;
+  return (Array.isArray(history) ? history : []).filter((row) => Number(row.timestamp) >= cutoff && Number(row.timestamp) <= now && Number(row.price) > 0);
 }
 
 function WatchlistEmpty({ ui }) {
@@ -491,7 +495,7 @@ function WatchlistEmpty({ ui }) {
         {searching
           ? "Try a different ticker or name, or clear the search to see the full universe."
           : ui.marketFilter === "trending"
-            ? "The Moving filter lists assets with a 24h move of at least 1% or a data-availability score of 75 or higher. Clear the filter to see the full universe."
+            ? "The Moving filter lists assets with a reported price change of at least 1% or a data-availability score of 75 or higher. Clear the filter to see the full universe."
             : ui.marketFilter === "nav"
               ? "The NAV fresh filter lists assets whose NAV source updated within the last hour. Clear the filter to see the full universe."
               : "Try a different filter."}
@@ -564,7 +568,7 @@ function AssetButton({ symbol, item, ui, Icon, layout = false }) {
       <Spark history={item.navHistory} change={item.change} />
       <span className="asset-price">
         <b className="num">{ui.hasNav(item) ? item.price : "—"}</b>
-        <small className={`num ${pending ? "flat" : toneOf(item.change)}`}>{pending ? "24h —" : `${item.change} · 24h`}</small>
+        <small className={`num ${pending ? "flat" : toneOf(item.change)}`}>{pending ? "Change —" : `${item.change} · ${changeBasisLabel(item)}`}</small>
       </span>
     </button>
   );
@@ -574,7 +578,9 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
   const marketStatus = marketStatusCopy(status, asset?.navUpdatedAt);
   const changeUnavailable = !isDisplayedChange(asset?.change) || nav == null;
   const supply = Number(asset?.totalSupply);
-  const xLabels = axisDates(asset?.navHistory, ui.range);
+  const xLabels = ui.chartSeries.ticks.map(timestamp => new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric" }));
+  const chartRows = ui.chartSeries.rows;
+  const chartTone = chartRows.length < 2 ? "flat" : chartRows.at(-1).price > chartRows[0].price ? "up" : chartRows.at(-1).price < chartRows[0].price ? "down" : "flat";
   const empty = (
     <div className="chart-empty" role="status">
       <strong>Collecting NAV history</strong>
@@ -599,7 +605,7 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
         {nav == null ? <div className="price num">—</div> : (
           <NumberFlow className="price num" value={nav} format={{ style: "currency", currency: "USD", minimumFractionDigits: 2 }} transformTiming={flowTiming} spinTiming={flowTiming} opacityTiming={{ duration: 350, easing: "ease-out" }} />
         )}
-        <div className={`chg num ${tone}${changeUnavailable ? " chg-unavailable" : ""}`}>{changeUnavailable ? "—" : <>{tone === "up" ? "↗" : tone === "down" ? "↘" : ""} {asset.change} <span>24h</span></>}</div>
+        <div className={`chg num ${tone}${changeUnavailable ? " chg-unavailable" : ""}`}>{changeUnavailable ? "—" : <>{tone === "up" ? "↗" : tone === "down" ? "↘" : ""} {asset.change} <span>{changeBasisLabel(asset)}</span></>}</div>
       </div>
       <div className="navline">
         <span className="live"><span className={`pulse ${status === "current" ? "" : "stale"}`} />{freshCopy(status)}</span>
@@ -616,7 +622,7 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
         {changeUnavailable && <p>{changeUnavailableCopy(nav != null)}</p>}
       </div>
       <div className="chartbar">
-        <span className="legendline"><i style={{ background: tone === "down" ? "var(--down)" : tone === "up" ? "var(--up)" : "var(--lav)" }} />B20 NAV reference</span>
+        <span className="legendline"><i style={{ background: chartTone === "down" ? "var(--down)" : chartTone === "up" ? "var(--up)" : "var(--lav)" }} />B20 NAV reference</span>
         <div className="ctrls">
           <div className="seg chart-modes" role="group" aria-label="Chart type">
             {[["area", "Area"], ["line", "Line"], ["candles", "Candle"]].map(([value, label]) => (
@@ -629,15 +635,18 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
         </div>
       </div>
       <div className="chart-slot">
-        <AnimatePresence initial={false}>
+        <AnimatePresence initial={false} mode="wait">
           <motion.div key={`${ui.selected}-${ui.chartType}-${ui.range}-${ui.chartPoints || ui.chartCandles.length}`} className="chart-layer" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.28 } }}>
-            <NavChart points={ui.chartPoints} candles={ui.chartCandles} mode={ui.chartType} tone={tone === "flat" ? "flat" : tone} range={ui.range} intro={chartIntro} yLabels={ui.chartYLabels} xLabels={xLabels} priceLabel={nav == null ? "" : ui.formatUSD(nav)} empty={empty} />
+            <NavChart points={ui.chartPoints} segments={ui.chartSeries.segments} snapshots={ui.chartSeries.rows} candles={ui.chartCandles} mode={ui.chartType} tone={chartTone} range={ui.range} intro={chartIntro} yLabels={ui.chartYLabels} xLabels={xLabels} priceLabel={ui.chartSeries.rows.length ? ui.formatUSD(ui.chartSeries.rows.at(-1).price) : ""} empty={empty} />
           </motion.div>
         </AnimatePresence>
       </div>
       <div className="chart-timing" aria-label="Chart timing information">
         <span><strong>Last snapshot in {ui.range}:</strong> {ui.chartHistoryMeta.latest}</span>
+        <span><strong>Coverage:</strong> {ui.chartHistoryMeta.period || "Awaiting observations"}</span>
         <span><strong>Current NAV:</strong> {marketStatus.time}</span>
+        {ui.chartSeries.gapCount > 0 && <span><strong>Data gaps:</strong> {ui.chartSeries.gapCount} gap{ui.chartSeries.gapCount === 1 ? "" : "s"} over 24 hours are not connected.</span>}
+        {ui.chartType === "candles" && <p>Candles summarize collected snapshots, not full market OHLC data.</p>}
         <p>Chart dates show when StockLens collected NAV references, not when the source updated them. A new snapshot can contain an unchanged or delayed NAV. Historical source update times are not available here.</p>
       </div>
       <div className="statstrip">
@@ -815,7 +824,7 @@ function AgentScreen({ ui, item, go, Icon }) {
           <motion.section className="card rebalance-card" initial="hidden" animate="show" variants={item}>
             <div className="card-h"><div><h2>Rebalance preview</h2><div className="sub">{ui.portfolioPlan ? `${adds} adds · ${reduces} reduces · ${ui.formatUSD(moved)} moved` : "No plan yet"}</div></div></div>
             <p className="lede" style={{ padding: "0 20px" }}>{ui.portfolioPlan?.summary || "The agent proposes weights from the assets that have a usable NAV. It does not place orders."}</p>
-            {ui.portfolioPlan?.source && <p className="model-line" style={{ padding: "0 20px" }}>Source {ui.portfolioPlan.source}{ui.portfolioPlan.fallback ? " · deterministic fallback while the AI is unavailable" : ""}</p>}
+            {ui.portfolioPlan?.fallback && <p className="model-line" style={{ padding: "0 20px" }}>Deterministic fallback while the AI is unavailable</p>}
             <div className="apply-box">
               {ui.portfolioAgentLoading && <ThinkingStatus>Preparing portfolio plan…</ThinkingStatus>}
               {!ui.portfolioPlan && <button className="btn base lg" type="button" style={{ width: "100%" }} onClick={ui.runPortfolioAgent} disabled={ui.portfolioAgentLoading}>{ui.portfolioAgentLoading ? "Thinking…" : "Run portfolio agent"} <span>→</span></button>}

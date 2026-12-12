@@ -44,7 +44,7 @@ function normalize(token, index, previousCloses) {
   const score = dataQualityScore({ price, navUpdatedAt: updatedAt, dataQuality })
   return [symbol, {
     name: token.name || symbol, ticker: symbol, sector: 'Tokenized equity / B20',
-    price: `$${price.toFixed(2)}`, change, tone, risk: 'Unknown', score,
+    price: `$${price.toFixed(2)}`, change, changeBasis: hasChange ? (quoted === null ? 'previous_close' : '24h') : 'unavailable', tone, risk: 'Unknown', score,
     volume: Number.isFinite(Number(token.total_supply)) ? `${Number(token.total_supply).toLocaleString()} supply` : 'Supply unavailable',
     time: updatedAt ? new Date(updatedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : 'NAV time unavailable',
     bull: 'A NAV reference and B20 contract address are available on Base mainnet.',

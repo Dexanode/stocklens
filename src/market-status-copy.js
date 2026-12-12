@@ -15,6 +15,6 @@ export function marketStatusCopy(status, updatedAt) {
 
 export function changeUnavailableCopy(hasNav) {
   return hasNav
-    ? "24h change is unavailable because a usable comparison was not provided."
-    : "24h change is unavailable while the NAV reference is unavailable.";
+    ? "Price change is unavailable because a usable comparison was not provided."
+    : "Price change is unavailable while the NAV reference is unavailable.";
 }

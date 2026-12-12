@@ -102,7 +102,9 @@ export default async function handler(request, response) {
     response.setHeader('Retry-After', String(rate.retryAfterSeconds))
     return response.status(429).json({ error: 'Rate limit exceeded. Try again shortly.', retryAfterSeconds: rate.retryAfterSeconds })
   }
-  const provider = modelProvider()
+  const provider = process.env.NINE_ROUTER_API_KEY
+    ? { name: '9Router', key: process.env.NINE_ROUTER_API_KEY, url: 'https://43.134.160.161/v1/chat/completions', model: 'gemin' }
+    : modelProvider()
   if (!provider) return response.status(503).json({ error: 'AI provider is not configured.' })
 
   let safeUniverse = []
@@ -153,6 +155,7 @@ export default async function handler(request, response) {
       headers: { Authorization: `Bearer ${provider.key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: provider.model,
+        stream: false,
         // Was 2400 + 300/asset (up to 9,600 tokens per call). The expected
         // output is one allocation line per asset plus a summary, but a
         // 13-asset run took ~13s and only succeeded once the response
@@ -167,7 +170,7 @@ export default async function handler(request, response) {
         messages: [
           {
             role: 'system',
-            content: 'You are StockLens Portfolio Agent. Return only valid JSON with exactly these keys: summary (string), regime (one of Defensive, Balanced, Opportunistic), allocations (one object for every supplied universe symbol, each with symbol, targetPercent integer 0-100, reason string), actions (array of 2 concise strings), rebalanceNote (string), confidence (integer 0-100). Use only supplied B20 NAV/reference, supply, freshness, pause, data quality and current paper holdings. Historical source times are missing; volatility and trends cannot be assessed. Never infer or compare volatility. Target percentages must sum to 100 and must not be equal by default: the score is data availability only and is not investment risk; never label an asset as low-risk, safe, high-risk, or assign asset risk; use observations and data availability, give 0% to assets without a usable NAV, and explain missing history. Keep this educational and paper-only: never recommend live execution, leverage, custody, or guaranteed returns. If holdings are empty, describe a starter allocation. Do not invent news, fundamentals, ownership, or liquidity.'
+            content: 'You are StockLens Portfolio Agent. Return only valid JSON with exactly these keys: summary (string), regime (one of Defensive, Balanced, Opportunistic), allocations (one object for every supplied universe symbol, each with symbol, targetPercent integer 0-100, reason string), actions (array of 2 concise strings), rebalanceNote (string), confidence (integer 0-100). Use only supplied B20 NAV/reference, supply, freshness, pause, data quality and current paper holdings. Historical source times are missing; volatility and trends cannot be assessed. Never infer or compare volatility, and do not use the words volatility or volatile anywhere in the response. Describe missing history as unavailable historical data. Target percentages must sum to 100 and must not be equal by default: the score is data availability only and is not investment risk; never label an asset as low-risk, safe, high-risk, or assign asset risk; use observations and data availability, give 0% to assets without a usable NAV, and explain missing history. Keep this educational and paper-only: never recommend live execution, leverage, custody, or guaranteed returns. If holdings are empty, describe a starter allocation. Do not invent news, fundamentals, ownership, or liquidity.'
           },
           { role: 'user', content: JSON.stringify({ universe: compactUniverse, currentPaperHoldings: compactHoldings }) },
         ],

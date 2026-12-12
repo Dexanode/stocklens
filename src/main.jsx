@@ -33,6 +33,8 @@ import { dataQualityScore, retainLoadedHistory } from "./data-quality.js";
 import { legacyProofScore } from "./legacy-proof-score.js";
 import { proofChangeBps, displayProofChange } from "./proof-change.js";
 import { isDisplayedChange } from "./daily-change.js";
+import { addSharedThesis } from "./restore-thesis.js";
+import { buildChartSeries } from "./chart-series.js";
 import { paperPosition, paperPlanIsValid } from "./paper-validation.js";
 
 const walletConnectProjectId = String(import.meta.env.VITE_WALLETCONNECT_PROJECT_ID || "").trim();
@@ -206,7 +208,7 @@ function numericPrice(value) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-function SharedThesisPage({ thesis, marketAssets, marketClock, onExit }) {
+function SharedThesisPage({ thesis, marketAssets, marketClock, onExit, onAdd }) {
   const [copyStatus, setCopyStatus] = useState("");
   const { current, change, sourceLabel } = thesisNavOutcome(thesis, marketAssets[thesis.symbol], marketClock);
   async function copyLink() {
@@ -228,7 +230,8 @@ function SharedThesisPage({ thesis, marketAssets, marketClock, onExit }) {
           <section className="shared-thesis-card"><span>OUTCOME SINCE ENTRY / REFERENCE NAV</span><strong className={change === null ? "" : change >= 0 ? "up" : "down"}>{change === null ? "NAV PENDING" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}</strong><div className="shared-thesis-metrics"><span>ENTRY <b>{thesis.entryPrice || "—"}</b></span><span>LATEST REFERENCE <b>{current ? formatUSD(current) : "—"}</b></span><span>RECORDED SCORE <b>{thesis.score ?? "—"}/100</b></span><span>CONVICTION <b>{thesis.conviction ?? "—"}/5</b></span><span>TARGET <b>{thesis.target === null || thesis.target === undefined ? "—" : `${thesis.target}%`}</b></span><span>REVIEWED <b>{(thesis.lastReviewedAt || thesis.reviewedAt) ? new Date(thesis.lastReviewedAt || thesis.reviewedAt).toLocaleDateString([], { day: "2-digit", month: "short" }) : "Not yet"}</b></span></div><small>{sourceLabel}. Entry NAV source time was not recorded.</small></section>
         </div>
         <div className="shared-thesis-proof"><span>DATA CONTEXT</span><b>B20 NAV / BASE MAINNET 8453</b><b>PAPER REGISTRY / BASE SEPOLIA 84532</b><small>Shared snapshot. Recorded scores may use older methods and are not an asset-risk rating. This page does not execute trades, custody funds, or provide financial advice.</small></div>
-        <div className="shared-thesis-actions"><button type="button" onClick={copyLink}>COPY LINK ↗</button><button type="button" onClick={onExit}>OPEN STOCKLENS TERMINAL ↗</button><span role="status">{copyStatus}</span></div>
+        <div className="shared-thesis-actions"><button type="button" onClick={copyLink}>COPY LINK ↗</button><button type="button" onClick={onAdd}>ADD TO ACTIVE RESEARCH</button><button type="button" onClick={onExit}>OPEN STOCKLENS TERMINAL ↗</button><span role="status">{copyStatus}</span></div>
+        <p>Adding a shared thesis saves it in this browser. Server editing requires the original edit token.</p>
       </main>
     </div>
   );
@@ -584,35 +587,30 @@ function App() {
       return Number(right.score || 0) - Number(left.score || 0);
     });
   }, [marketAssets, marketSearch, marketFilter, marketSort]);
-  const chartPoints = useMemo(
-    () => chartPointsForRange(asset.points, range) || pointsFromSnapshots(asset.navHistory, range),
-    [asset.points, asset.navHistory, range],
+  const chartSeries = useMemo(
+    () => buildChartSeries(asset.navHistory, range, marketClock),
+    [asset.navHistory, range, marketClock],
   );
+  const chartPoints = chartSeries.points;
   const chartCandles = useMemo(
     () => candlesForRange(asset.candles.length ? asset.candles : candlesFromHistory(asset.navHistory), range),
     [asset.candles, asset.navHistory, range],
   );
   const chartHistoryMeta = useMemo(() => {
-    const days = { "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
-    const cutoff = Date.now() - (days[range] || 30) * 864e5;
-    const snapshots = (Array.isArray(asset.navHistory) ? asset.navHistory : [])
-      .filter((row) => Number(row.timestamp) >= cutoff && Number.isFinite(Number(row.price)))
-      .sort((left, right) => Number(left.timestamp) - Number(right.timestamp));
+    const snapshots = chartSeries.rows;
     const latest = snapshots.at(-1);
     const first = snapshots[0];
     const coverageDays = first && latest ? Math.max(0, Math.round((Number(latest.timestamp) - Number(first.timestamp)) / 864e5)) : 0;
     return {
       count: snapshots.length,
-      period: [first, latest].filter(Boolean).map(row => new Date(Number(row.timestamp)).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })).filter((date, index, dates) => dates.indexOf(date) === index).join(" – "),
+      period: [first, latest].filter(Boolean).map(row => new Date(Number(row.timestamp)).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })).filter((date, index, dates) => dates.indexOf(date) === index).join(" – "),
       coverageDays,
       latest: latest?.timestamp ? new Date(Number(latest.timestamp)).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Awaiting first observation",
     };
-  }, [asset.navHistory, range]);
+  }, [chartSeries]);
   const chartLabels = chartRangeLabels(range);
   const chartYLabels = useMemo(() => {
-    const days = { "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
-    const cutoff = Date.now() - (days[range] || 30) * 864e5;
-    const values = (Array.isArray(asset.navHistory) ? asset.navHistory : []).filter((row) => Number(row.timestamp) >= cutoff).map((row) => Number(row.price)).filter((value) => Number.isFinite(value) && value > 0);
+    const values = chartSeries.rows.map(row => row.price);
     if (!values.length) return [];
     const source = values;
     const low = Math.min(...source);
@@ -621,7 +619,7 @@ function App() {
     const top = high + padding;
     const bottom = low - padding;
     return [0, 1, 2, 3].map((index) => formatUSD(top - ((top - bottom) * index) / 3));
-  }, [asset.navHistory, asset.price, range]);
+  }, [chartSeries]);
   const matchingInsight = riskInsights[selected]?.navStatus === assetNavStatus ? riskInsights[selected] : null;
   const insight = matchingInsight || {
     confidence: 35,
@@ -1376,7 +1374,7 @@ function App() {
     return <div className="shared-thesis-loading">READING SERVER-SIDE THESIS…</div>;
   }
   if (sharedThesis) {
-    return <SharedThesisPage thesis={sharedThesis} marketAssets={marketAssets} marketClock={marketClock} onExit={() => { window.history.replaceState({}, "", window.location.pathname); setSelected(sharedThesis.symbol); setSharedThesis(null); window.setTimeout(() => document.getElementById("watchlist")?.scrollIntoView({ behavior: "smooth" }), 0); }} />;
+    return <SharedThesisPage thesis={sharedThesis} marketAssets={marketAssets} marketClock={marketClock} onAdd={() => { setThesisWorkspace(items => addSharedThesis(items, sharedThesis, sameThesis)); window.history.replaceState({}, "", window.location.pathname); setScreen("theses"); setSharedThesis(null); setNotice("Thesis added to Active research in this browser."); }} onExit={() => { window.history.replaceState({}, "", window.location.pathname); setSelected(sharedThesis.symbol); setSharedThesis(null); window.setTimeout(() => document.getElementById("watchlist")?.scrollIntoView({ behavior: "smooth" }), 0); }} />;
   }
 
   const pick = (symbol) => {
@@ -1414,7 +1412,7 @@ function App() {
       selected, pick, asset, marketAssets, filteredMarketAssets,
       marketSearch, setMarketSearch, marketFilter, setMarketFilter, marketSort, setMarketSort,
       dataMode, marketClock, navFreshness, hasNav, hasHistory, changeTone, formatUSD, formatUnits, numericPrice,
-      chartType, setChartType, range, setRange, chartPoints, chartCandles, chartYLabels, chartHistoryMeta,
+      chartType, setChartType, range, setRange, chartPoints, chartSeries, chartCandles, chartYLabels, chartHistoryMeta,
       displayedScore, riskBriefs, riskLoading, matchingInsight, insight, modelLabel, scoreBasis,
       aiDetailsOpen, setAiDetailsOpen,
       portfolioMetrics, portfolio, removePosition, portfolioPlan, largestMove, rebalanceRows,
