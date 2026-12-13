@@ -55,6 +55,10 @@ function parseBody(request) {
 }
 
 export default async function handler(request, response) {
+  if (request.query?.source === 'chainlink') {
+    const { default: readRounds } = await import('../server/nav-rounds.js')
+    return readRounds(request, response)
+  }
   // GET is read-only: it must NEVER write to Blob. Previously every request,
   // including GET, rewrote the whole history file (audit C-1).
   if (request.method !== 'GET' && request.method !== 'POST') {

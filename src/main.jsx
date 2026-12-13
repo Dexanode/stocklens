@@ -597,7 +597,7 @@ function App() {
     const refresh = async () => {
       if (document.hidden) return;
       try {
-        const response = await fetch(`/api/nav-rounds?symbol=${encodeURIComponent(selected)}`, {
+        const response = await fetch(`/api/nav-history?source=chainlink&symbol=${encodeURIComponent(selected)}`, {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("NAV feed unavailable");
