@@ -1488,8 +1488,9 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 @media (prefers-reduced-motion: reduce) { .thinking-orb-outer, .thinking-orb-inner { animation: none !important; } }
 
 /* Welcome and research: editorial hierarchy within the existing StockLens theme. */
+.gate-l .sl-brand { display: flex; }
 .welcome-eyebrow {
-  display: inline-flex; align-items: center; gap: 9px; margin-top: clamp(48px, 7vh, 84px);
+  display: flex; align-items: center; gap: 9px; margin-top: clamp(48px, 7vh, 84px);
   color: var(--lav-ink); font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
 }
 .welcome-eyebrow span { width: 8px; height: 8px; border-radius: 50%; background: var(--lav); }
