@@ -1567,5 +1567,42 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 .candle-tooltip div { display: flex; justify-content: space-between; text-transform: capitalize; }
 
 .nav-source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 12px 0; color: var(--muted); font-size: 12px; }
-.nav-source select { margin-left: 8px; padding: 5px; color: var(--ink); background: var(--surface); border: 1px solid var(--muted); font: inherit; }
+.nav-source label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 500;
+}
+.nav-source label::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+  pointer-events: none;
+}
+.sl-app .nav-source select {
+  appearance: none;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 38px 0 15px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--sunk);
+  font-size: 14px !important;
+  font-weight: 500;
+  cursor: pointer;
+}
+.sl-app .nav-source select:hover { border-color: var(--line); }
+.nav-source select:focus-visible { outline: 2px solid var(--lav); outline-offset: 2px; }
+html[data-theme="dark"] .nav-source select { color-scheme: dark; }
+@media (pointer: coarse) {
+  .sl-app .nav-source select { min-height: 44px; font-size: 16px !important; }
+}
 .nav-source span { font-variant-numeric: tabular-nums; }
