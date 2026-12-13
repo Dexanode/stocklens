@@ -588,27 +588,65 @@ function App() {
       return Number(right.score || 0) - Number(left.score || 0);
     });
   }, [marketAssets, marketSearch, marketFilter, marketSort]);
+  const [roundFeed, setRoundFeed] = useState(null);
+  const [preferRounds, setPreferRounds] = useState(true);
+  const canReadRounds = hasNav(asset) && Boolean(asset.navUpdatedAt);
+  useEffect(() => {
+    if (!canReadRounds || !preferRounds) return;
+    const controller = new AbortController();
+    const refresh = async () => {
+      if (document.hidden) return;
+      try {
+        const response = await fetch(`/api/nav-rounds?symbol=${encodeURIComponent(selected)}`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("NAV feed unavailable");
+        const payload = await response.json();
+        if (payload.symbol !== selected || !Array.isArray(payload.rows) || payload.rows.length < 3) {
+          throw new Error("Missing NAV history");
+        }
+        if (!controller.signal.aborted) setRoundFeed(payload);
+      } catch {
+        if (!controller.signal.aborted) setRoundFeed({ symbol: selected, rows: [] });
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 300000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [selected, canReadRounds, preferRounds]);
+  const feed = canReadRounds && roundFeed?.symbol === selected ? roundFeed : null;
+  const usingRounds = preferRounds && Boolean(feed?.rows.length);
+  const chartHistory = usingRounds ? feed.rows : asset.navHistory;
   const chartSeries = useMemo(
-    () => buildChartSeries(asset.navHistory, range, marketClock),
-    [asset.navHistory, range, marketClock],
+    () => buildChartSeries(chartHistory, range, marketClock),
+    [chartHistory, range, marketClock],
   );
   const chartPoints = chartSeries.points;
   const chartCandles = useMemo(
-    () => candlesForRange(asset.candles.length ? asset.candles : candlesFromHistory(asset.navHistory), range),
-    [asset.candles, asset.navHistory, range],
+    () => !usingRounds && asset.candles.length
+      ? candlesForRange(asset.candles, range)
+      : candlesFromHistory(chartSeries.rows),
+    [asset.candles, usingRounds, chartSeries],
   );
   const chartHistoryMeta = useMemo(() => {
     const snapshots = chartSeries.rows;
+    const candleMode = chartType === "candles";
+    const timeZone = candleMode ? "UTC" : undefined;
     const latest = snapshots.at(-1);
     const first = snapshots[0];
     const coverageDays = first && latest ? Math.max(0, Math.round((Number(latest.timestamp) - Number(first.timestamp)) / 864e5)) : 0;
     return {
       count: snapshots.length,
-      period: [first, latest].filter(Boolean).map(row => new Date(Number(row.timestamp)).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })).filter((date, index, dates) => dates.indexOf(date) === index).join(" – "),
+      period: [first, latest].filter(Boolean).map(row => new Date(Number(row.timestamp)).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone })).filter((date, index, dates) => dates.indexOf(date) === index).join(" – "),
       coverageDays,
-      latest: latest?.timestamp ? new Date(Number(latest.timestamp)).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Awaiting first observation",
+      latest: latest?.timestamp ? new Date(Number(latest.timestamp)).toLocaleString([], { dateStyle: "medium", timeStyle: "short", timeZone }) + (candleMode ? " UTC" : " (local)") : "Awaiting first observation",
     };
-  }, [chartSeries]);
+  }, [chartSeries, chartType]);
   const chartLabels = chartRangeLabels(range);
   const chartYLabels = useMemo(() => {
     const values = chartSeries.rows.map(row => row.price);
@@ -1413,6 +1451,7 @@ function App() {
       selected, pick, asset, marketAssets, filteredMarketAssets,
       marketSearch, setMarketSearch, marketFilter, setMarketFilter, marketSort, setMarketSort,
       dataMode, marketClock, navFreshness, hasNav, hasHistory, changeTone, formatUSD, formatUnits, numericPrice,
+      preferRounds, setPreferRounds, usingRounds, feed, canReadRounds,
       chartType, setChartType, range, setRange, chartPoints, chartSeries, chartCandles, chartYLabels, chartHistoryMeta,
       displayedScore, riskBriefs, riskLoading, matchingInsight, insight, modelLabel, scoreBasis,
       aiDetailsOpen, setAiDetailsOpen,

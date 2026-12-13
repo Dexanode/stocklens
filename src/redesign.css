@@ -1565,3 +1565,7 @@ html[data-theme="dark"] .gate-r { background: linear-gradient(180deg, rgba(20, 2
 .candle-tooltip > strong, .candle-tooltip > span { display: block; }
 .candle-tooltip > span { margin-bottom: 3px; color: var(--muted); }
 .candle-tooltip div { display: flex; justify-content: space-between; text-transform: capitalize; }
+
+.nav-source { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 12px 0; color: var(--muted); font-size: 12px; }
+.nav-source select { margin-left: 8px; padding: 5px; color: var(--ink); background: var(--surface); border: 1px solid var(--muted); font: inherit; }
+.nav-source span { font-variant-numeric: tabular-nums; }

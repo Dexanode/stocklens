@@ -7,7 +7,7 @@ export function buildChartSeries(history, range, now = Date.now()) {
   const rows = (Array.isArray(history) ? history : [])
     .filter(row => Number.isFinite(Number(row.timestamp)) && Number(row.timestamp) >= cutoff && Number(row.timestamp) <= now && Number.isFinite(Number(row.price)) && Number(row.price) > 0)
     .map(row => ({ timestamp: Number(row.timestamp), price: Number(row.price) }))
-    .sort((a, b) => a.timestamp - b.timestamp).slice(-260)
+    .sort((a, b) => a.timestamp - b.timestamp)
   if (rows.length < 2) return { rows, points: "", segments: [], ticks: [], gapCount: 0 }
   const start = rows[0].timestamp, end = rows.at(-1).timestamp
   const values = rows.map(row => row.price)
