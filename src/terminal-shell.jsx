@@ -273,7 +273,7 @@ function Dashboard({ ui, item, go, chartIntro, navFlash, Icon }) {
   const nav = ui.numericPrice(asset?.price);
   const tone = toneOf(asset?.change);
   const status = ui.navFreshness(asset, ui.marketClock);
-  const rows = rangeRows(asset?.navHistory, ui.range);
+  const rows = ui.chartSeries.rows;
   const low = rows.length ? Math.min(...rows.map((row) => Number(row.price))) : null;
   const high = rows.length ? Math.max(...rows.map((row) => Number(row.price))) : null;
   const lead = ui.riskLoading || !ui.matchingInsight
@@ -472,12 +472,6 @@ function CalloutsScreen({ ui, item, go }) {
   );
 }
 
-function rangeRows(history, range) {
-  const days = { "1W": 7, "1M": 30, "3M": 90, "1Y": 365 };
-  const now = Date.now(), cutoff = now - (days[range] || 30) * 864e5;
-  return (Array.isArray(history) ? history : []).filter((row) => Number(row.timestamp) >= cutoff && Number(row.timestamp) <= now && Number(row.price) > 0);
-}
-
 function WatchlistEmpty({ ui }) {
   const searching = ui.marketSearch.trim();
   return (
@@ -634,27 +628,38 @@ function Hero({ ui, asset, nav, tone, status, navFlash, chartIntro, low, high, I
           </div>
         </div>
       </div>
-      {ui.chartSeries.gapCount > 0 && ui.chartType !== "candles" && <p className="chart-gap-note"><span aria-hidden="true">┄┄</span> Dashed line: no snapshots for over 24 hours. The path between points is unknown.</p>}
-      {ui.chartType === "candles" && <p className="chart-gap-note">Daily NAV snapshots · UTC · Days without observations are skipped.</p>}
+      <div className="nav-source">
+        <label>History
+          <select value={ui.preferRounds ? "oracle" : "local"} onChange={event => ui.setPreferRounds(event.target.value === "oracle")}>
+            <option value="oracle">Chainlink · Base</option>
+            <option value="local">StockLens snapshots</option>
+          </select>
+        </label>
+        <span role="status">{ui.usingRounds ? ui.chartHistoryMeta.period :
+          ui.preferRounds && ui.canReadRounds && !ui.feed ? "Loading feed · showing StockLens snapshots" :
+          ui.preferRounds ? "Feed unavailable · showing StockLens snapshots" : ui.chartHistoryMeta.period}</span>
+      </div>
+      {ui.chartSeries.gapCount > 0 && ui.chartType !== "candles" && <p className="chart-gap-note">Dashed lines span more than 24 hours between observations.</p>}
+      {ui.chartType === "candles" && <p className="chart-gap-note">Daily NAV · UTC · Recorded days only · A dot marks one observation.</p>}
       <div className="chart-slot">
         <AnimatePresence initial={false} mode="wait">
-          <motion.div key={`${ui.selected}-${ui.chartType}-${ui.range}-${ui.chartPoints || ui.chartCandles.length}`} className="chart-layer" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.28 } }}>
-            <NavChart points={ui.chartPoints} segments={ui.chartSeries.segments} snapshots={ui.chartSeries.rows} candles={ui.chartCandles} mode={ui.chartType} tone={chartTone} range={ui.range} intro={chartIntro} yLabels={ui.chartYLabels} xLabels={xLabels} priceLabel={ui.chartSeries.rows.length ? ui.formatUSD(ui.chartSeries.rows.at(-1).price) : ""} empty={empty} />
+          <motion.div key={`${ui.selected}-${ui.chartType}-${ui.range}-${ui.usingRounds}`} className="chart-layer" initial={{ opacity: 1 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.28 } }}>
+            <NavChart usingRounds={ui.usingRounds} points={ui.chartPoints} segments={ui.chartSeries.segments} snapshots={ui.chartSeries.rows} candles={ui.chartCandles} mode={ui.chartType} tone={chartTone} range={ui.range} intro={chartIntro} yLabels={ui.chartYLabels} xLabels={xLabels} priceLabel={ui.chartSeries.rows.length ? ui.formatUSD(ui.chartSeries.rows.at(-1).price) : ""} empty={empty} />
           </motion.div>
         </AnimatePresence>
       </div>
       <div className="chart-timing" aria-label="Chart timing information">
-        <span><strong>Last snapshot in {ui.range}:</strong> {ui.chartHistoryMeta.latest}</span>
-        <span><strong>Coverage:</strong> {ui.chartHistoryMeta.period || "Awaiting observations"}</span>
-        <span><strong>Current NAV:</strong> {marketStatus.time}</span>
-        {ui.chartSeries.gapCount > 0 && <span><strong>Data gaps:</strong> {ui.chartSeries.gapCount} gap{ui.chartSeries.gapCount === 1 ? "" : "s"} over 24 hours; no snapshots were recorded in these periods.</span>}
-        {ui.chartType === "candles" && <p>Candles summarize collected snapshots, not full market OHLC data.</p>}
-        <p>Chart dates show when StockLens collected NAV references, not when the source updated them. A new snapshot can contain an unchanged or delayed NAV. Historical source update times are not available here.</p>
+        <span><strong>Last {ui.usingRounds ? "feed update" : "snapshot"} in {ui.range}:</strong> {ui.chartHistoryMeta.latest}</span>
+        {ui.usingRounds ? <p>
+          <a href={`https://basescan.org/address/${ui.feed.address}`} target="_blank" rel="noreferrer">Chainlink on Base</a>
+          {" · "}Up to 512 latest NAV updates. Coverage can be shorter than the selected range. The first and last days may be partial.
+        </p> : <p>Times show when StockLens collected each NAV. Several snapshots can reflect the same source update.</p>}
+        {ui.chartType === "candles" && <p>Candles summarize reference NAV observations. Market trades may differ.</p>}
       </div>
       <div className="statstrip">
-        <div className="stat"><div className="k">{ui.range} range</div><div className="v num">{rangeRows(asset?.navHistory, ui.range).length < 2 || low == null ? "—" : `${ui.formatUSD(low)}–${ui.formatUSD(high)}`}</div></div>
+        <div className="stat"><div className="k">{ui.range} range</div><div className="v num">{chartRows.length < 2 || low == null ? "—" : `${ui.formatUSD(low)}–${ui.formatUSD(high)}`}</div></div>
         <div className="stat"><div className="k">Volatility</div><div className="v num">— <small>insufficient data</small></div></div>
-        <div className="stat"><div className="k">NAV snapshots</div><div className="v num">{ui.chartHistoryMeta.count} <small>in {ui.range}</small></div></div>
+        <div className="stat"><div className="k">{ui.usingRounds ? "NAV updates" : "NAV snapshots"}</div><div className="v num">{ui.chartHistoryMeta.count} <small>in {ui.range}</small></div></div>
         <div className="stat"><div className="k">Data availability</div><div className="v num">{ui.displayedScore} <small>/100</small></div></div>
       </div>
     </>

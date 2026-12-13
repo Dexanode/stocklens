@@ -90,7 +90,7 @@ function lineGeometry(points, segments) {
 const candleDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const candlePrice = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-function DailyCandles({ candles, empty }) {
+function DailyCandles({ candles, empty, usingRounds }) {
   const [selected, setSelected] = useState(null);
   const id = useId();
   if (candles.length < 2) return <div className="chart-block"><div className="chart-stage">{empty}</div></div>;
@@ -105,8 +105,9 @@ function DailyCandles({ candles, empty }) {
   const width = Math.min(36, slot * 0.66);
   const index = Math.min(selected ?? candles.length - 1, candles.length - 1);
   const bar = candles[index];
+  const unit = usingRounds ? "update" : "snapshot";
   const countLabel = Number.isInteger(bar.snapshotCount)
-    ? `${bar.snapshotCount} snapshot${bar.snapshotCount === 1 ? "" : "s"}`
+    ? `${bar.snapshotCount} ${unit}${bar.snapshotCount === 1 ? "" : "s"}`
     : "Snapshot count unavailable";
   function inspectAt(event) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -156,14 +157,14 @@ function DailyCandles({ candles, empty }) {
   </div>;
 }
 
-export function NavChart({ points, segments = [], snapshots = [], candles = [], mode = "area", tone = "flat", range = "1M", intro = false, yLabels = [], xLabels = [], priceLabel = "", empty = null }) {
+export function NavChart({ usingRounds, points, segments = [], snapshots = [], candles = [], mode = "area", tone = "flat", range = "1M", intro = false, yLabels = [], xLabels = [], priceLabel = "", empty = null }) {
   const reduce = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(null);
   const geo = lineGeometry(points, segments);
   const reactId = useId().replace(/:/g, "");
   const color = tone === "down" ? "var(--down)" : tone === "up" ? "var(--up)" : "var(--lav)";
   const showLine = mode !== "candles" && geo;
-  if (mode === "candles") return <DailyCandles candles={candles} empty={empty} />;
+  if (mode === "candles") return <DailyCandles usingRounds={usingRounds} candles={candles} empty={empty} />;
   const badgePoint = showLine ? geo.end : null;
   const badgeLeft = badgePoint ? Math.min(Math.max((badgePoint[0] / 728) * 100, 16), 84) : 84;
   const badgeTop = badgePoint ? Math.min(Math.max((badgePoint[1] / 90) * 100, 9), 91) : 50;
@@ -229,7 +230,7 @@ export function NavChart({ points, segments = [], snapshots = [], candles = [], 
         {xLabels.map((label, index) => <span key={index}>{label}</span>)}
       </div>
       {snapshots.length >= 3 && <div className="chart-inspector">
-        <label htmlFor={`snapshot-${reactId}`}>Inspect snapshot</label>
+        <label htmlFor={`snapshot-${reactId}`}>Inspect {usingRounds ? "update" : "snapshot"}</label>
         <input id={`snapshot-${reactId}`} type="range" min="0" max={snapshots.length - 1} value={Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)} onChange={event => setActiveIndex(Number(event.target.value))} aria-valuetext={`${new Date(snapshots[Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)].timestamp).toLocaleString()} · $${snapshots[Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)].price.toFixed(2)}`} />
         <output>{new Date(snapshots[Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)].timestamp).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} · ${snapshots[Math.min(activeIndex ?? snapshots.length - 1, snapshots.length - 1)].price.toFixed(2)}</output>
       </div>}
