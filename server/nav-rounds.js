@@ -1,6 +1,6 @@
 import { createPublicClient, http, parseAbi } from 'viem'
 import { base } from 'viem/chains'
-import { isBlockedCountry } from './lib/geo.js'
+import { isBlockedCountry } from '../api/lib/geo.js'
 
 // Chainlink Base directory, Coinbase tokenized equity proxies (8 decimals).
 // https://reference-data-directory.vercel.app/feeds-ethereum-mainnet-base-1.json
